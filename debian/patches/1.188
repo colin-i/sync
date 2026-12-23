@@ -1,0 +1,3122 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: bc <bc@ubuntu>
+Date: dec, 23 2026 14:31:34 +0200
+Subject: [PATCH] <short summary of the patch>
+
+TODO: Put a short summary on the line above and replace this paragraph
+with a longer explanation of this change. Complete the meta-information
+with other relevant fields (see below for details). To make it easier, the
+information below has been extracted from the changelog. Adjust it or drop
+it.
+
+---
+The information above should follow the Patch Tagging Guidelines, please
+checkout https://dep.debian.net/deps/dep3/ to learn about the format. Here
+are templates for supplementary fields that you might want to add:
+
+Origin: (upstream|backport|vendor|other), (<patch-url>|commit:<commit-id>)
+Bug: <upstream-bugtracker-url>
+Bug-<Vendor>: <vendor-bugtracker-url>
+Forwarded: (no|not-needed|<patch-forwarded-url>)
+Applied-Upstream: <version>, (<commit-url>|commit:<commid-id>)
+Reviewed-By: <name and email of someone who approved/reviewed the patch>
+
+--- actionswf-1.orig/cln
++++ actionswf-1/cln
+@@ -8,14 +8,14 @@ cd example && make clean && cd ../csrc &
+ #trace(1,2) is error, use this.trace only
+ #breakpoint at web? add opcode (trace opcode, change .x or change .as file), rebuild, restart. or find a solution to change avm1.output_json_code at runtime
+ 
+-#is
+-#"a=1; //dsfdsffsd
+-#b=2"
++#is:
++#a=1; //dsfdsffsd
++#b=2
+ 
+-#isn't
+-#"a=function(){}+1"
+-#"new Array()"
+-#"a"
++#isn't:
++#a=function(){}+1
++#new Array()
++#a
+ 
+-#part isn't
++#part isn't:
+ #a=a[3[2]]
+--- actionswf-1.orig/dev/flags.oh
++++ actionswf-1/dev/flags.oh
+@@ -29,7 +29,8 @@ const flag_splitter_n=0x100000
+ const flag_splitter_r=0x200000
+ const flag_no_metadata_version=0x400000
+ const flag_compat_x_maxuint16=0x800000
+-#                               ffFFff
++const flag_x_unlink=0x1000000                   #delete the .x file after it is read (with flag_x)
++#                     1ffFFff
+ 
+ const flags_pool=flagpre_pool_write|flag_pool_read
+ const flags_x=flagpre_x|flag_x
+--- actionswf-1.orig/dev/flags_s.oh
++++ actionswf-1/dev/flags_s.oh
+@@ -1,6 +1,8 @@
+ 
+ const x_flags=flag_x|flag_pool_read
+ const xu_flags=x_flags|flag_pool_read_unlink
++const xuu_flags=xu_flags|flag_x_unlink
+ const xx_flags=x_flags|flag_xx
+ const xxu_flags=xu_flags|flag_xx
++const xxuu_flags=xxu_flags|flag_x_unlink
+ const read_done=flag_pool_read|flag_pool_read_unlink
+--- actionswf-1.orig/example/example.oc
++++ actionswf-1/example/example.oc
+@@ -18,7 +18,7 @@ const shape_lat=40
+ const flags1=prexx_flags|flagpre_x_pad
+ #|flagpre_write_no
+ const flags2=xxu_flags|flag_no_metadata_version   ;#for tests/data . flag_compress is at ffdec test, and here will compare from 2 different(maybe) zlibs
+-const flags3=flags2|flag_compress
++const flags3=flags2|flag_compress|flag_x_unlink # last unlink is only when redoing expected.swf
+ 
+ sd flags
+ if argc=1
+--- actionswf-1.orig/include/action.oh
++++ actionswf-1/include/action.oh
+@@ -38,6 +38,7 @@ const do_start=0xfe0FF0f0             #1
+ const label=0xff0FF0f0                #L
+ const call_chain_left=0xff0AA0a0      #1 CL RH
+ const call_chain_path=0xff0BB0b0      #1 CL RH
++const try_start=0xff0CC0c0            #1 try: name pointer follows, set at the catch
+ 
+ const no_flag=0                        #code only
+ const consecutive_flag=0x80000000      #parse only
+@@ -55,6 +56,8 @@ const forin_marker=0x49090a0a         #c
+ const forwhiletrue_marker=0x4b0b0c0c  #code only
+ const else_marker=0x4d0d0e0e          #1
+ const top_marker=0x4f0f0e0e           #code only
++const try_marker=0x61111212           #1 block_end, the catch body follows
++const catch_marker=0x63131414         #1 block_end
+ 
+ const ActionSubtract=0x0B      #OP
+ const ActionMultiply=0x0C      #OP
+@@ -76,6 +79,7 @@ const ActionBitXor=0x62        #OP
+ const ActionBitLShift=0x63     #OP
+ const ActionBitRShift=0x64     #OP
+ const ActionBitURShift=0x65    #OP
++const ActionInstanceOf=0x54    #OP
+ const ActionGreater=0x67       #OC
+ const ActionPush=0x96
+ 	const ap_String=0
+@@ -113,6 +117,7 @@ const ActionEnumerate2=0x55
+ const ActionGotoFrame=0x81      #builtin
+ const ActionStoreRegister=0x87
+ const ActionConstantPool=0x88
++const ActionTry=0x8F
+ const ActionJump=0x99
+ const ActionDefineFunction=0x9B
+ #const ActionGotoFrame2=0x9F
+--- actionswf-1.orig/oaas.html
++++ actionswf-1/oaas.html
+@@ -84,11 +84,12 @@
+ 	<tr>                                 <td>w<span class="green">/</span>h<span class="green">/</span>t<span class="green">/</span>s</td><td class="com"><span class="green">is replacing all</span> <span class="blue">Stage.w</span> <span class="green">to</span> stage.stageW <span class="green">/</span> <span class="blue">Stage.h</span> <span class="green">to</span> stage.stageH <span class="green">/</span> <span class="blue">this</span> <span class="green">to</span> stage <span class="green">/</span> <span class="blue">this</span> <span class="green">to</span> self</td></tr>
+ 	<tr>                                 <td>k<span class="green">/</span>d<span class="green">/</span>u<span class="green">/</span>c</td><td class="com"><span class="blue">Key</span> <span class="green">to</span> flash.ui.Keyboard <span class="green">/</span> <span class="blue">PGDN</span> <span class="green">to</span> PAGE_DOWN <span class="green">/</span> <span class="blue">PGUP</span> <span class="green">to</span> PAGE_UP <span class="green">/</span> <span class="blue">CAPSLOCK</span> <span class="green">to</span> CAPS_LOCK</td></tr>
+ 	<tr>                                 <td><span class="green">[</span>_whtskduc<span class="green">]</span></td> <td class="com"><span class="green">any case or at least one</span></td></tr>
+-	<tr><td class="blue" colspan=2>S</td><td class="com"><span class="green">is removing every</span> <span class="yellow">(</span><span class="blue">this,</span><span class="green">/</span><span class="blue">,this</span><span class="yellow">,</span><span class="green">/</span><span class="blue">,this</span><span class="yellow">)</span><span class="green">/</span><span class="yellow">(</span><span class="blue">this</span><span class="yellow">)</span> <span class="green">or same</span> <span class="blue">self</span><span class="green">/</span><span class="blue">getNextHighestDepth()</span></td></tr>
++	<tr><td class="blue" colspan=2>S</td><td class="com"><span class="green">is removing every <span class="yellow">(</span>N<span class="blue">,</span>/<span class="blue">,</span>N<span class="yellow">,</span>/<span class="blue">,</span>N<span class="yellow">)</span>/<span class="yellow">(</span>N<span class="yellow">)</span> N is</span> <span class="blue">self<span class="green">/</span>variable <span class="green">or</span> this<span class="green">/</span>getNextHighestDepth()</span></td></tr>
+ 	<tr><td class="blue" colspan=2>t</td><td class="com"><span class="green">[</span><span class="blue">var </span><span class="green">]</span><span class="blue">name</span>=new flash.text.TextField();<span class="green">[</span><span class="blue">name</span>.x=<span class="blue">x</span>;<span class="green">]</span><span class="green">[</span><span class="blue">name</span>.y=<span class="blue">y</span>;<span class="green">]</span><span class="green">[</span><span class="blue">name</span>.width=<span class="blue">width</span>;<span class="green">]</span><span class="green">[</span><span class="blue">name</span>.height=<span class="blue">height</span>;<span class="green">]</span></td><td class="com"><span class="green">[[</span><span class="blue">var </span><span class="green">]</span><span class="blue">name=</span><span class="green">]</span>createTextField(<span class="yellow">'</span><span class="blue">name</span><span class="yellow">',</span>nr<span class="yellow">,</span><span class="blue">x</span><span class="yellow">,</span><span class="blue">y</span><span class="yellow">,</span><span class="blue">width</span><span class="yellow">,</span><span class="blue">height</span><span class="yellow">)</span>;</td></tr>
+ 	<tr><td class="blue" colspan=2>T</td><td class="com"><span class="blue">...</span>defaultTextFormat=<span class="blue">name</span>;</td><td class="com"><span class="blue">...</span><span class="yellow">setNewTextFormat(</span><span class="blue">name</span><span class="yellow">)</span></td></tr>
+ 	<tr><td class="blue" colspan=2>u</td><td class="com"><span class="blue">var a=</span>[<span class="blue">1,2,3</span>]<span class="blue">;</span></td><td class="com"><span class="blue">var a=</span><span class="yellow">new Array(</span><span class="blue">1,2,3</span><span class="yellow">)</span><span class="blue">;</span></td></tr>
+ 	<tr><td class="blue">u</td>          <td class="red">name</td><td class="com">...:Array&lt;<span class="red">name</span>&gt;...</td></tr>
++	<tr><td class="blue">u</td><td class="red"><table><tr><td>firstNr</td><td>lastNr</td></tr></table></td><td class="com"><span class="green">is removing from <span class="red">firstNr</span> to <span class="red">lastNr</span> plus a comma if is the case</span></td></tr>
+ 	<tr><td>v</td><td class="red"><table><tr><td>name</td><td>class</td></tr></table></td><td class="com">var <span class="red">name</span>=new <span class="red">class</span>();</td></tr>
+ 	<tr><td>w</td><td class="red"><table><tr><td>name</td><td>class</td></tr></table></td><td class="com">var <span class="red">name</span>=new <span class="red">class</span>();<span class="red">name</span>.name='<span class="red">name</span>';</td></tr>
+ 	<tr><td class="blue" colspan=2 rowspan=2>v <span class="green">or</span> V</td>       <td class="com"><span class="green">[</span><span class="blue">var </span><span class="green">]</span><span class="blue">name</span><span class="green">/</span>_<span class="blue">undefined</span>=new <span class="blue">class</span>(<span class="blue">a</span>,<span class="blue">10</span>,<span class="blue">True</span>);<span class="green">[[</span><span class="blue">parent/stage.</span><span class="green">]</span>addChild(<span class="blue">name</span><span class="green">/</span>_<span class="blue">undefined</span>);<span class="green">]</span></td><td class="com"><span class="green">[[</span><span class="blue">var </span><span class="green">]</span><span class="blue">name=</span><span class="green">]</span><span class="green">[</span><span class="blue">parent.</span><span class="green">]</span>attachMovie<span class="yellow">('</span><span class="blue">class</span><span class="yellow">'</span>,<span class="yellow">'</span><span class="blue">name</span><span class="yellow">'</span><span class="green">/</span><span class="blue">undefined</span>,getNextHighestDepth())<span class="yellow">;</span>...name.a<span class="yellow">=</span><span class="blue">a</span><span class="yellow">;</span>...name.b<span class="yellow">=</span><span class="blue">10</span><span class="yellow">;</span>...name.c<span class="yellow">=</span><span class="blue">True</span><span class="yellow">;</span></td></tr>
+--- actionswf-1.orig/oaas/Makefile
++++ actionswf-1/oaas/Makefile
+@@ -102,8 +102,8 @@ else
+ %.o: %.oc
+ 	${OCOMP} $< ${OFLAGS} include_sec 1
+ 	if [ -z "${ldprefer}" ]; then \
+-		${OCONV} ${OCONVFLAGS} $<.x import;\
+-		$(CC) ${model} -c -w -fPIC ${compilerflags} ${EXTRA_CFLAGS} $*.c;\
++		${OCONV} ${OCONVFLAGS} $<.x import && \
++		$(CC) ${model} -c -w -fPIC ${compilerflags} ${EXTRA_CFLAGS} $*.c; \
+ 	fi
+ endif
+ %.h: %.ohi
+--- actionswf-1.orig/oaas/main.oc
++++ actionswf-1/oaas/main.oc
+@@ -15,14 +15,15 @@ import "_postpone_char" _postpone_char
+ ^import "dual_mode" dual_mode
+ 
+ ^import "solver1" solver1 1
+-^import "solver2" solver2 1
++^import "solver2" solver2 4
+ ^import "solver4" solver4 1
+ ^import "solver7" solver7 2
+ ^import "solver" solver 2
+ 
+ import "_resolve" _resolve
+ ^import "_firstline" _firstline
+-^import "_secondlinerequired" _secondlinerequired
++^import "_secondline" _secondline
++#^import "_oneline" _oneline
+ ^import "offset_get_p" offset_get_p
+ ^import "offsetsize_get" offsetsize_get
+ 
+@@ -104,9 +105,9 @@ functionx solve1(ss value)
+ 	set s solver1(value)
+ 	callret solver(value,s)
+ end
+-functionx solve2(ss value) #,ss after)
++functionx solve2(ss value,ss before,sdu ?start,sdu ?end)
+ 	ss s
+-	set s solver2(value) #,after)
++	set s solver2(value,before,start,end)
+ 	callret solver(value,s)
+ end
+ functionx solve4(ss value)
+@@ -129,12 +130,18 @@ functionx firstline()
+ 	set a# (FALSE)
+ 	return b
+ end
+-functionx secondlinerequired()
+-	ss a;set a _secondlinerequired()
++functionx secondline()
++	ss a;set a _secondline()
+ 	ss ?b;set b a#
+ 	set a# (FALSE)
+ 	return b
+ end
++#functionx oneline()
++#	ss a;set a _oneline()
++#	ss ?b;set b a#
++#	set a# (FALSE)
++#	return b
++#end
+ functionx offset()
+ 	sv offs#1
+ 	set offs offset_get_p()
+--- actionswf-1.orig/oaas/mw
++++ actionswf-1/oaas/mw
+@@ -1,4 +1,4 @@
+ set -e
+-./mwa
++./mwa $@
+ cd ../tests/as3
+ ./aw $@
+--- actionswf-1.orig/oaas/one.oc
++++ actionswf-1/oaas/one.oc
+@@ -20,12 +20,12 @@ import "translated" translated
+ ^import "translate_buffer" translate_buffer
+ import "untranslated" untranslated
+ 
+-#a -d        m        vw --
++#a -d        m       -vw --
+ #a--d-f- -  -- -- -- ---
+ # -c---g- ---------------
+ # b-def-hijklmnopqrstuvwx
+ #-b--e-g -  lm op rs uvw
+-#- --        -        -- yz
++#- --        -       u-- yz
+ 
+ #              -      --
+ #    -     -   -   -- --
+@@ -359,6 +359,7 @@ m
+ 
+ AddChild
+ Alpha
++ArgsMix
+ ArrayConstructor
+ Bitmap
+ BitmapMorph
+--- actionswf-1.orig/oaas/solve.oc
++++ actionswf-1/oaas/solve.oc
+@@ -8,8 +8,10 @@ char stored_char#1
+ charx outvalue#1+10+1+12+1 ;#zflash.text. TextFormat\0
+ #                            zflash.net. SharedObject\0
+ #                            yDELETE KEY\0
++#                            u4123123123 4123123123\0
+ char firstline=FALSE
+-char secondlinerequired=FALSE
++char secondline=FALSE
++#char oneline=FALSE
+ value offset=-1
+ valuexu offsetsize#1
+ #
+@@ -56,9 +58,12 @@ end
+ function _firstline()
+ 	return #globals.firstline
+ end
+-function _secondlinerequired()
+-	return #globals.secondlinerequired
++function _secondline()
++	return #globals.secondline
+ end
++#function _oneline()
++#	return #globals.oneline
++#end
+ function offset_get_p()
+ 	return #globals.offset
+ end
+@@ -132,7 +137,7 @@ function solver1(ss value)
+ 	end
+ 	return (NULL)
+ end
+-function solver2(ss value) #,ss after)
++function solver2(ss value,ss before,sdu ?startNr,sdu ?endNr)
+ 	sd ?c
+ 	char arracc_string="Array access is not allowed on flash.display."^
+ 	set c strncmp(value,#arracc_string,\.arracc_string) #with null to setFlag/return
+@@ -163,6 +168,7 @@ function solver2(ss value) #,ss after)
+ 	end
+ 	set c strcmp(value,#globals.bool_str_string)
+ 	if c=0
++		set globals.secondline (TRUE) #it is not erroring but if that will happen will catch
+ 		call sprintf(#globals.outvalue,"%c",(compare_null_char))
+ 		return #globals.outvalue
+ 	end
+@@ -183,7 +189,7 @@ function solver2(ss value) #,ss after)
+ 	char this_string="Cannot access this from a static function"
+ 	set c strcmp(value,#this_string) #with null to setFlag/return
+ 	if c=0
+-		set globals.firstline (TRUE)
++		#set globals.oneline (TRUE)
+ 		call sprintf(#globals.outvalue,"%c%c",(search_char),(this_char))
+ 		return #globals.outvalue
+ 	end
+@@ -197,6 +203,7 @@ function solver2(ss value) #,ss after)
+ 		#		end
+ 		#	end
+ 		set globals.firstline (TRUE)
++		#set globals.oneline (TRUE) #same like Void case but for first can be marked if required
+ 		call sprintf(#globals.outvalue,"%c",(compare_char)) #this is only for !comp side
+ 		return #globals.outvalue
+ 		#end
+@@ -219,7 +226,7 @@ function solver2(ss value) #,ss after)
+ 				call sprintf(#globals.outvalue,"%c",(Evfunc_char))
+ 				return #globals.outvalue
+ 			end
+-			set globals.secondlinerequired (TRUE)
++			set globals.secondline (TRUE)
+ 			set globals.offset offset_marker2
+ 			sub globals.offset offset_marker
+ 			set globals.offsetsize value
+@@ -232,24 +239,34 @@ function solver2(ss value) #,ss after)
+ 	char align_string="String should be flash.text.TextFormatAlign"^
+ 	set c strncmp(value,#align_string,\.align_string)
+ 	if c=0
++		#set globals.oneline (TRUE)
+ 		call sprintf(#globals.outvalue,"%c",(align_char))
+ 		callret solver_end(value,\.align_string)
+ 	end
+ 	char arrconstr_string="Too many arguments"^
+ 	set c strncmp(value,#arrconstr_string,\.arrconstr_string)
+ 	if c=0
+-		set globals.stored_char (arrconstr_char)
+-		callret solver_endb(value,\.arrconstr_string)
++		#set globals.oneline (TRUE)
++		vstr arrbefore_string="Array("
++		set c strcmp(before,arrbefore_string)
++		if c=0
++			set globals.stored_char (arrconstr_char)
++			callret solver_endb(value,\.arrconstr_string)
++		end
++		call sprintf(#globals.outvalue,"%c%u %u",(arrconstr_char),startNr,endNr)
++		callret solver_end(value,\.arrconstr_string)
+ 	end
+ 	char vartype_string="Variable requires type-hint or initialization"^
+ 	set c strncmp(value,#vartype_string,\.vartype_string)
+ 	if c=0
++		#set globals.oneline (TRUE)
+ 		call sprintf(#globals.outvalue,"%cDynamic",(vartype_char))
+ 		callret solver_end(value,\.vartype_string)
+ 	end
+ 	char evfunc_string="() -> Void should be Dynamic -> Void"^
+ 	set c strncmp(value,#evfunc_string,\.evfunc_string)
+ 	if c=0
++		#this is second , but on some second=first cases is not always returning useful even if last error, can be useful to add oneline
+ 		call sprintf(#globals.outvalue,"%c",(evfunc_char))
+ 		callret solver_end(value,\.evfunc_string)
+ 	end
+@@ -430,51 +447,6 @@ function solver7(ss value,ss before)
+ 		set globals.stored_char (fill_char)
+ 		callret solver_endb(value,\.moveto_string)
+ 	end
+-	set cursor pgdn_string_p()
+-	set c strcmp(value,cursor)
+-	if c=0
+-		call sprintf(#globals.outvalue,"%c%c",(search_char),(pgdn_char))
+-		return #globals.outvalue
+-	end
+-	set cursor pgup_string_p()
+-	set c strcmp(value,cursor)
+-	if c=0
+-		call sprintf(#globals.outvalue,"%c%c",(search_char),(pgup_char))
+-		return #globals.outvalue
+-	end
+-	char removelistener_string="removeListener"^
+-	set c strncmp(value,#removelistener_string,\.removelistener_string)
+-	if c=0
+-		call sprintf(#globals.outvalue,"%c",(ignore_pref))
+-		callret solver_end(value,\.removelistener_string)
+-	end
+-	set cursor remMC_string_p()
+-	set c strcmp(value,cursor)
+-	if c=0
+-		call sprintf(#globals.outvalue,"%c",(remmc_char))
+-		return #globals.outvalue
+-	end
+-	set cursor snewtextformat_p()
+-	set c strcmp(value,cursor)
+-	if c=0
+-		call sprintf(#globals.outvalue,"%c",(ntextfmt_char))
+-		return #globals.outvalue
+-	end
+-	set c strncmp(value,#globals.stage_string,\globals.stage_string)
+-	if c=0
+-		if before#=(Period)
+-			inc before
+-			if before#=(w_low)
+-				call sprintf(#globals.outvalue,"%cw",(search_char))
+-				callret solver_end(value,\globals.stage_string)
+-			end
+-			if before#=(h_low)
+-				call sprintf(#globals.outvalue,"%ch",(search_char))
+-				callret solver_end(value,\globals.stage_string)
+-			end
+-		end
+-		return (NULL)
+-	end
+ 	set cursor on_string_get(#z)
+ 	set c strncmp(value,cursor,z)
+ 	if c=0
+@@ -532,6 +504,58 @@ function solver7(ss value,ss before)
+ 		if c=0
+ 			callret solver7_on_full(value,z,(Onev_char))
+ 		end
++		return (NULL)
++	end
++	set cursor pgdn_string_p()
++	set c strcmp(value,cursor)
++	if c=0
++		call sprintf(#globals.outvalue,"%c%c",(search_char),(pgdn_char))
++		return #globals.outvalue
++	end
++	set cursor pgup_string_p()
++	set c strcmp(value,cursor)
++	if c=0
++		call sprintf(#globals.outvalue,"%c%c",(search_char),(pgup_char))
++		return #globals.outvalue
++	end
++	char removelistener_string="removeListener"^
++	set c strncmp(value,#removelistener_string,\.removelistener_string)
++	if c=0
++		call sprintf(#globals.outvalue,"%c",(ignore_pref))
++		callret solver_end(value,\.removelistener_string)
++	end
++	set cursor remMC_string_p()
++	set c strcmp(value,cursor)
++	if c=0
++		call sprintf(#globals.outvalue,"%c",(remmc_char))
++		return #globals.outvalue
++	end
++	set cursor snewtextformat_p()
++	set c strcmp(value,cursor)
++	if c=0
++		call sprintf(#globals.outvalue,"%c",(ntextfmt_char))
++		return #globals.outvalue
++	end
++	set c strncmp(value,#globals.stage_string,\globals.stage_string)
++	if c=0
++		if before#=(Period)
++			inc before
++			if before#=(w_low)
++				call sprintf(#globals.outvalue,"%cw",(search_char))
++				callret solver_end(value,\globals.stage_string)
++			end
++			if before#=(h_low)
++				call sprintf(#globals.outvalue,"%ch",(search_char))
++				callret solver_end(value,\globals.stage_string)
++			end
++		end
++		return (NULL)
++	end
++	char variable="variable"^
++	set c strncmp(value,#.variable,\.variable)
++	if c=0
++		call sprintf(#globals.outvalue,"%c",(ignore_pref))
++		callret solver_end(value,\.variable)
+ 	end
+ 	return (NULL)
+ end
+--- actionswf-1.orig/oaas/translate.oc
++++ actionswf-1/oaas/translate.oc
+@@ -39,6 +39,7 @@ vstr staged="stage."
+ vstr var_translate_5="%s%s%s%s=new %s();"
+ vstr zero="0"
+ 
++importx "atoi" atoi
+ importx "free" free
+ importx "malloc" malloc
+ importx "memcmp" memcmp
+@@ -77,7 +78,7 @@ import "object_make" object_make
+ ^import "spcfullafters" spcfullafters 1
+ ^import "spcfullafters_keep" spcfullafters_keep 1
+ ^import "spcfullback" spcfullback 2
+-^import "strchr_reverse" strchr_reverse 3
++^import "memchr_reverse" memchr_reverse 3
+ ^import "strip" strip 3
+ import "to_upper" to_upper
+ ^import "translate_leftright_full" translate_leftright_full 7
+@@ -194,7 +195,7 @@ end
+ #S	... ,self, ...
+ #t	'',,,,)
+ #T	setNewTextFormat()
+-#u	=new Array(...)
++#u	=new Array(...) and one func arg
+ #vwVW	''''   ;=;=; ...
+ #x	static. like new
+ #y	a b -> ab -> a
+@@ -403,8 +404,12 @@ function translate_two(ss start,ss in)
+ 		end
+ 	elseif chr=(arrconstr_char)#u
+ 		set pointer translate_two_switchBefore_orZero(#oa)
+-		set cursor translate_arrayconstructor_full(start,oa)
+-		set cursor translate_two_switchAfter_orZero(cursor,oa,pointer) #here is not required the comparison, is inside
++		set cursor translate_argsmix(start,oa)
++		if cursor=start
++			set cursor translate_two_switchAfter_orZero_pageless(cursor,oa,pointer)
++		else
++			set cursor translate_two_switchAfter_orZero(cursor,oa,pointer)
++		end
+ 		if cursor!=oa
+ 			return cursor
+ 		end
+@@ -561,6 +566,15 @@ function translate_two_switch(ss oa,ss c
+ 	end
+ 	return oa
+ end
++function translate_two_switch_pageless(ss oa,ss cursor)
++	if oa#=(Nullchar)
++		return cursor
++	end
++	if oa#=(switch_char)
++		callret translate_two_switcher_pageless(oa,cursor)
++	end
++	return oa
++end
+ function translate_two_switcher(ss oa)
+ 	inc oa
+ 	ss page;set page switch_page()
+@@ -571,15 +585,6 @@ function translate_two_switcher(ss oa)
+ 	dec oa
+ 	return oa
+ end
+-function translate_two_switch_pageless(ss oa,ss cursor)
+-	if oa#=(Nullchar)
+-		return cursor
+-	end
+-	if oa#=(switch_char)
+-		callret translate_two_switcher_pageless(oa,cursor)
+-	end
+-	return oa
+-end
+ function translate_two_switcher_pageless(ss oa,ss page)
+ 	inc oa
+ 	set page translate_two(page,oa)
+@@ -604,6 +609,19 @@ function translate_two_switchBefore(sv _
+ 	set _oa# oa
+ 	return pointer
+ end
++function translate_two_switchBefore_orZero(sv _oa)
++	ss oa
++	set oa _oa#
++	inc oa
++	set oa spcfull(oa)
++	ss pointer
++	set pointer strchr(oa,(Plus))
++	if pointer!=(Nullchar)
++		set pointer# (Nullchar)
++	end
++	set _oa# oa
++	return pointer
++end
+ function translate_two_switchAfter(ss cursor,ss oa,ss pointer)
+ 	if pointer!=oa
+ 		if cursor!=oa
+@@ -620,23 +638,26 @@ function translate_two_switchAfter(ss cu
+ 	end
+ 	return oa
+ end
+-function translate_two_switchBefore_orZero(sv _oa)
+-	ss oa
+-	set oa _oa#
+-	inc oa
+-	set oa spcfull(oa)
+-	ss pointer
+-	set pointer strchr(oa,(Plus))
++function translate_two_switchAfter_orZero(ss cursor,ss oa,ss pointer)
+ 	if pointer!=(Nullchar)
+-		set pointer# (Nullchar)
++		if cursor!=oa
++			set cursor translate_two_switcher(pointer)
++			if cursor!=pointer
++				return cursor
++			end
++		end
++		set pointer# (switch_char)
++	else
++		if cursor!=oa
++			return cursor
++		end
+ 	end
+-	set _oa# oa
+-	return pointer
++	return oa
+ end
+-function translate_two_switchAfter_orZero(ss cursor,ss oa,ss pointer)
++function translate_two_switchAfter_orZero_pageless(ss cursor,ss oa,ss pointer)
+ 	if pointer!=(Nullchar)
+ 		if cursor!=oa
+-			set cursor translate_two_switcher(pointer)
++			set cursor translate_two_switcher_pageless(pointer,cursor)
+ 			if cursor!=pointer
+ 				return cursor
+ 			end
+@@ -672,6 +693,49 @@ function translate_unshift(ss start,ss v
+ 	return start
+ end
+ 
++function translate_argsmix(ss start,ss oa)
++	ss cursor;set cursor spcfullafters(oa)
++	if cursor=oa
++		callret translate_arrayconstructor_full(start,oa)
++	end
++	ss rem;set rem cursor#
++	set cursor# (Nullchar)
++	sd ?first;set first atoi(oa)
++	set cursor# rem
++
++	inc cursor
++	set cursor spcfull(cursor)
++	sd ?last;set last atoi(cursor)
++
++	if first>0 #to compare also [-1] safely
++		if last>=first ## or = is like: i don't care
++			sdu len;set len strlen(start)
++			if last<=^len  ## or = is like: i don't care
++				ss cutb;set cutb start;add cutb first
++				ss cute;set cute start;add cute last
++				if cute#=(Comma)
++					inc cute
++				else
++					dec cutb
++					if cutb#!=(Comma)
++						inc cutb
++					end
++				end
++				whiletrue
++					set cutb# cute#
++					if cute#=(Nullchar)
++						break
++					end
++					inc cutb
++					inc cute
++				end
++				call translated("ArgsMix")
++				return start
++			end
++		end
++	end
++	return oa
++end
+ function translate_arrayconstructor_full(ss start,ss oa)
+ 	char predefined="=new Array(";
+ 	ss cursor
+@@ -1321,7 +1385,7 @@ function translate_remmc(ss indents)
+ 		else
+ 			set frontchild indents
+ 			set child cursor
+-			set cursor strchr_reverse(pointer,cursor,(Period))
++			set cursor memchr_reverse(pointer,cursor,(Period))
+ 			if cursor=(NULL)
+ 				return indents
+ 			end
+@@ -1570,14 +1634,15 @@ function translate_search_base(ss start,
+ end
+ 
+ function translate_self(ss container)
++	#these stays are in calls
+ 	ss ?b;set b translate_self_set(container,globalt.this,4)
+-	if b=0
+-		set b translate_self_set(container,globalt.self,4)
+-		if b=0
+ const translate_self_hardcoded=21
+ const translate_self_size=1+translate_self_hardcoded+1+1
+-			set b translate_self_set(container,"getNextHighestDepth()",(translate_self_hardcoded))
+-		end
++	add b translate_self_set(container,"getNextHighestDepth()",(translate_self_hardcoded))
++	if b=0
++	#these stays in definitions
++		set b translate_self_set(container,globalt.self,4)
++		add b translate_self_set(container,"variable",8)
+ 	end
+ 	if b!=0
+ 		call translated("Self")
+@@ -1893,7 +1958,7 @@ function translate_var_by_type(ss ?type,
+ 		callret translate_var_named(cursor,len,varname,name,pointer,ok2,start)
+ 	end
+ 	ss has_dot
+-	set has_dot strchr_reverse(atarguments,afterindents,(Period))
++	set has_dot memchr_reverse(atarguments,afterindents,(Period))
+ 	if has_dot!=(NULL)
+ 		set afterindents# store
+ 		inc has_dot
+@@ -1990,7 +2055,7 @@ function translate_var_target(ss cursor,
+ 	#paren is where the call name is (or after it), the search for the '=' is only backward from there, so what is after the call (;x.a=1;) is never seen
+ 	#returns b (null terminated at its end) and sets p_parent to what is after the '=', p_decl to "var " or nothing, p_first to the first char of b
+ 	#returns NULL if there is no b=
+-	set pointer strchr_reverse(pointer,cursor,(Equals))
++	set pointer memchr_reverse(pointer,cursor,(Equals))
+ 	if pointer!=(NULL)
+ 		sd ?c;set c strncmp(cursor,#globalt.var_,\globalt.var_-1)
+ 		if c=0
+--- actionswf-1.orig/oaas/util.oc
++++ actionswf-1/oaas/util.oc
+@@ -305,7 +305,7 @@ function object_com(ss name,ss prop,ss v
+ 	return 0
+ end
+ 
+-function strchr_reverse(ss s,ss e,ss ?c)
++function memchr_reverse(ss s,ss e,ss ?c)
+ 	while s!=e
+ 		dec s
+ 		if s#=c
+--- actionswf-1.orig/oaas3
++++ actionswf-1/oaas3
+@@ -75,14 +75,15 @@ if lib:
+ 		lib.verbose.argtypes = [ctypes.c_char]
+ 
+ 		lib.solve1.argtypes = [ctypes.c_char_p]; lib.solve1.restype = ctypes.c_char_p
+-		lib.solve2.argtypes = [ctypes.c_char_p]; lib.solve2.restype = ctypes.c_char_p #,ctypes.c_char_p
++		lib.solve2.argtypes = [ctypes.c_char_p,ctypes.c_char_p,ctypes.c_uint,ctypes.c_uint]; lib.solve2.restype = ctypes.c_char_p #,ctypes.c_char_p
+ 		lib.solve4.argtypes = [ctypes.c_char_p]; lib.solve4.restype = ctypes.c_char_p
+ 		lib.solve7.argtypes = [ctypes.c_char_p,ctypes.c_char_p]; lib.solve7.restype = ctypes.c_char_p
+ 
+ 		lib.dualmode.restype = ctypes.c_char
+ 		lib.singlemode.restype = ctypes.c_char
+ 		lib.firstline.restype = ctypes.c_char
+-		lib.secondlinerequired.restype = ctypes.c_char
++		lib.secondline.restype = ctypes.c_char
++		#lib.oneline.restype = ctypes.c_char
+ 		lib.offset.restype = ctypes.c_ssize_t #a lib is a lib, stay independent
+ 		lib.offsetsize.restype = ctypes.c_size_t
+ 		lib.postpone_char.restype = ctypes.c_char
+@@ -770,21 +771,23 @@ if not os.environ.get('skip_comp'):
+ 						fp.write(line + os.linesep)
+ 					return #True
+ 
++				def byte_col(text, character):
++					# LSP character index (str index) -> byte offset into the UTF-8 encoded line
++					return len(text[:character].encode())
+ 				def diag():
+ 					pp=''
+ 					firstline=None
++					positionStart=d["range"]["start"]
++					positionEnd=d["range"]["end"]
+ 					if kind==7:
+ 						# this is unstable: module=d["args"]["moduleType"]["name"]
+ 						#field=d["args"]["entries"][0]["fields"][0]["field"]
+ 						#module=os.path.splitext(field["pos"]["file"])[0]
+ 
+-						positions=d["range"]["end"]
+-						line=positions["line"]
+-
++						line=positionEnd["line"]
+ 						value=d["args"]["entries"][0]["fields"][0]["field"]["name"]
+ 					else:
+-						positions=d["range"]["start"]
+-						line=positions["line"]
++						line=positionStart["line"]
+ 						args=d["args"]
+ 						if kind==1:
+ 							if not args:
+@@ -793,10 +796,10 @@ if not os.environ.get('skip_comp'):
+ 						else:
+ 							value=args.split("\n")[0] #JSON doesn't use the host OS's line-ending convention.
+ 							if kind==2:
+-								character=positions["character"]
++								character=positionStart["character"]
+ 								hx = dest_lines(fullfilename)
+ 								# bytes of the full lines before, plus the bytes up to the character in the target line
+-								offset_bytes = len("".join(hx[:line]).encode()) + len(hx[line][:character].encode())
++								offset_bytes = len("".join(hx[:line]).encode()) + byte_col(hx[line],character)
+ 
+ 								pp='('+str(line)+':'+str(character)+' at '+str(offset_bytes)+') to '
+ 
+@@ -830,7 +833,7 @@ if not os.environ.get('skip_comp'):
+ 											if result: # 'Too many arguments' var arcon=new Array(1,2,3);
+ 												firstline=line
+ 												line=result[0]["range"]["start"]["line"]
+-					return value,line,positions,pp,firstline
++					return value,line,positionStart,positionEnd,pp,firstline
+ 
+ 				dump=os.environ.get('dump')
+ 				unresolved=False;resolved=False
+@@ -844,8 +847,8 @@ if not os.environ.get('skip_comp'):
+ 					fullfilename=file["file"]
+ 					if fullfilename: #at very bad code can: {'file': None,
+ 						filename=os.path.basename(fullfilename)
++						print(filename)
+ 						module=os.path.splitext(filename)[0]
+-						print(module)
+ 						for d in file["diagnostics"]:
+ 							if d["severity"] == 1:
+ 								solved = None
+@@ -853,7 +856,7 @@ if not os.environ.get('skip_comp'):
+ 								if kind in [1,2,4,7]:
+ 									values=diag()
+ 									if values:
+-										value,line,positions,pp,firstline=values
++										value,line,positionStart,positionEnd,pp,firstline=values
+ 										if verbose:
+ 											print(str(kind)+' '+pp+str(line)+' '+value) #+('' if not firstline else (' '+str(firstline))) #firstline is inside pp
+ 										#now is like: fix one error will fix another 4
+@@ -872,19 +875,23 @@ if not os.environ.get('skip_comp'):
+ 											if line<len(lines): #Unexpected <end of file> is line==len(lines)
+ 												if kind==7:
+ 													hx_linestr = dest_lines(fullfilename)[line].rstrip(terminations)
+-													solved = lib.solve7(value.encode(),hx_linestr[positions["character"]:].encode())
++													solved = lib.solve7(value.encode(),hx_linestr[positionEnd["character"]:].encode())
+ 												elif kind==4:
+ 													solved = lib.solve4(value.encode())
+ 												elif kind==2:
+-													solved = lib.solve2(value.encode())#??? ,after ep25c so_keys.data[key_id]=code; is triggered to early
+-													#??? after=dest_lines(fullfilename)[firstline][d["range"]["end"]["character"]:].encode()
++													hx_linestr = dest_lines(fullfilename)[line]
++													solved = lib.solve2(value.encode(),hx_linestr[:positionStart["character"]][-6:].encode(),  #-6 for a single case at the moment, hardcoded
++														byte_col(hx_linestr,positionStart["character"]),byte_col(hx_linestr,positionEnd["character"]))
++													#??? after=dest_lines(fullfilename)[firstline][d["range"]["end"]["character"]:].encode() ,after ep25c so_keys.data[key_id]=code; is triggered to early
+ 													if lib.firstline()[0]:
+ 														#was demonstrated that it also can not have a firstline
+ 														if firstline!=None: #at compare without exclamations is from if, not this case
+-															if solved: # it is no having ""
++															#if solved: # it is no having ""
+ 															#if firstline: #at compare without exclamations is from if, not this case
+-																line=firstline   # undo the jump, apply the fix on the original line
+-													elif lib.secondlinerequired()[0]: #is only 1 case at the moment
++															line=firstline   # undo the jump, apply the fix on the original line
++														#else:
++														#	line=None not required at the moment but can be useful, combined with oneline
++													elif lib.secondline()[0]:
+ 														if firstline!=None:
+ 															off = lib.offset()
+ 															if off != -1: #eNAME
+--- actionswf-1.orig/python/actionswf/__init__.py
++++ actionswf-1/python/actionswf/__init__.py
+@@ -27,6 +27,7 @@ class flag(IntEnum):
+ 	splitter_r=         0x200000
+ 	no_metadata_version=0x400000
+ 	compat_x_maxuint16= 0x800000
++	x_unlink=           0x1000000
+ 
+ class flags(IntEnum):
+ 	pool=        flag.pre_pool_write|flag.pool_read
+@@ -40,8 +41,10 @@ class flags(IntEnum):
+ class flagss(IntEnum):
+ 	x=        flag.x|flag.pool_read
+ 	xu=       x|flag.pool_read_unlink
++	xuu=      xu|flag.x_unlink
+ 	xx=       x|flag.xx
+ 	xxu=      xu|flag.xx
++	xxuu=     xxu|flag.x_unlink
+ 	read_done=flag.pool_read|flag.pool_read_unlink
+ 
+ class FILLSTYLE(IntEnum):
+--- actionswf-1.orig/python/v2
++++ actionswf-1/python/v2
+@@ -1 +1 @@
+-1.8
+\ No newline at end of file
++1.9
+\ No newline at end of file
+--- actionswf-1.orig/readme.md
++++ actionswf-1/readme.md
+@@ -26,15 +26,15 @@ There is also <i>actionswf-devel</i>(noa
+ \
+ \
+ On openSUSE(x86_64), run the following as __root__:\
+-For openSUSE Tumbleweed:
+-```sh
+-zypper addrepo https://download.opensuse.org/repositories/home:costin/openSUSE_Tumbleweed/home:costin.repo
+-```
+ For openSUSE Leap:
+ ```sh
+ zypper addrepo https://download.opensuse.org/repositories/home:costin/openSUSE_Leap_16.1/home:costin.repo
+ ```
+ Replace *16.1* with *16.0* or *15.6* if needed.\
++For openSUSE Tumbleweed:
++```sh
++zypper addrepo https://download.opensuse.org/repositories/home:costin/openSUSE_Tumbleweed/home:costin.repo
++```
+ And:
+ ```sh
+ zypper refresh
+--- actionswf-1.orig/s32
++++ actionswf-1/s32
+@@ -14,7 +14,8 @@ reln data32.txt
+ reln example.swf.data32.txt
+ 
+ if [ -n "${mirror}" ]; then git pull local master; fi && \
+-if [ -z "${1}" ]; then make clean && cd dev && make && cd ../src && ./mr32d && cd ../example && ./mr32d && cd ..; fi && \
++if [ -z "${1}" ]; then make clean; fi && \
++cd dev && make && cd ../src && ./mr32d && cd ../example && ./mr32d && cd .. && \
+ cd ./tests/data && CC=arm-linux-gnueabihf-gcc asan=x ./b
+ 
+ # libc6:armhf gcc-arm-linux-gnueabihf
+--- actionswf-1.orig/src/actioncode.oc
++++ actionswf-1/src/actioncode.oc
+@@ -278,6 +278,16 @@ function action_null_compare(ss command)
+ 	callret strcmp("null",command) #int datax compare#1
+ end
+ 
++#the pointer slot that was reserved with action_code_set_pointer(NULL), index in DWORD units like action_code_values_index_get
++function action_code_set_pointer_at(sdu ?index,sd value)
++	svu to=action_code_values_unit
++	mult to index
++	svu pointer
++	set pointer global.values_container
++	add pointer to
++	set pointer# value
++endfunction
++
+ ^import "ret_cont_break" ret_cont_break #full
+ import "brace_blocks_counter_inc" brace_blocks_counter_inc
+ ^import "cond_blocks_at_index" cond_blocks_at_index 1 #full
+@@ -422,6 +432,20 @@ function action__code_row_ex(sdu codepoi
+ 		call brace_blocks_remove_write((TRUE))
+ 		return codepointer
+ 	end
++	if attrib=(try_start)
++		add codepointer (DWORD)
++		callret action_code_try_start(codepointer)
++	end
++	if attrib=(try_marker) #block_end, the catch body follows
++		add codepointer (DWORD)
++		call action_code_try_end()
++		return codepointer
++	end
++	if attrib=(catch_marker) #block_end
++		add codepointer (DWORD)
++		call action_code_catch_end()
++		return codepointer
++	end
+ 	if attrib=(block_else_end)
+ 		charx test#1
+ 		if codepointer=global.is_else_next_mark
+@@ -586,6 +610,8 @@ import "add_dummy_jump" add_dummy_jump
+ import "resolve_back_jump" resolve_back_jump
+ 
+ import "write_forward_offset" write_forward_offset
++import "write_try_size" write_try_size
++^import "brace_blocks_remove_write_offset" brace_blocks_remove_write_offset #full
+ #next/same
+ function action_code_write_conditions(sd codepointer)
+ 	#verify for condition tag
+@@ -873,6 +899,57 @@ function action_code_do_end(sd codepoint
+ 	return codepointer
+ end
+ 
++#ActionTry: flags, TrySize, CatchSize, FinallySize, catch name, then the try body and the catch body follow as normal actions
++const try_catch_flag=1   #CatchBlockFlag, no finally, the name is not a register
++const try_header_size=1+(3*WORD)
++#codepointer, is right after try_start: the catch name
++function action_code_try_start(sv codepointer)
++	ss name
++	set name action_code_get_pointer(#codepointer)
++	svu ?name_size
++	setcall name_size strlen(name)
++	inc name_size
++	sdu ?content_size
++	set content_size name_size
++	add content_size (try_header_size)
++	if content_size>^(maxuint16)
++		call error("error at try")
++	endif
++	call actionrecordheader((ActionTry),content_size)
++	ss ?flags=try_catch_flag
++	call swf_actionblock_add(#flags,1)
++	sw ?dummy=0
++	sd ?try_word;setcall try_word swf_actionblock_get_size()
++	call swf_actionblock_add(#dummy,(WORD))  #TrySize
++	sd ?catch_word;setcall catch_word swf_actionblock_get_size()
++	call swf_actionblock_add(#dummy,(WORD))  #CatchSize
++	call swf_actionblock_add(#dummy,(WORD))  #FinallySize
++	call swf_actionblock_add(name,name_size)
++	#the positions of the sizes stay in the blocks, the try body start is the last
++	sd block
++	setcall block cond_blocks()
++	set block# catch_word
++	call brace_blocks_counter_inc()
++	setcall block cond_blocks()
++	set block# try_word
++	call brace_blocks_counter_inc()
++	setcall block cond_blocks()
++	setcall block# swf_actionblock_get_size()
++	call brace_blocks_counter_inc()
++	return codepointer
++endfunction
++function action_code_try_end()
++	sdu ?start;setcall start brace_blocks_remove_write_offset()
++	sdu ?word;setcall word brace_blocks_remove_write_offset()
++	call write_try_size(word,start)
++	#the catch body starts here, the position of its size is below
++	callg brace_blocks_add_write_current()
++endfunction
++function action_code_catch_end()
++	sdu ?start;setcall start brace_blocks_remove_write_offset()
++	sdu ?word;setcall word brace_blocks_remove_write_offset()
++	callg write_try_size(word,start)
++endfunction
+ function action_code_else_add()
+     #write dummy jump
+     call actionrecordheader((ActionJump),(actionjump_contentsize))
+@@ -1206,6 +1283,11 @@ function action_code_right_util_ex(sd co
+ 			continue
+ 		endelseif
+ 		setcall codepointer action_code_right_number(codepointer)
++		#unary ! is stored after its operand, apply it before the binary operation: a+!b
++		while codepointer#=(ActionNot)
++			call action_one((ActionNot))
++			add codepointer (DWORD)
++		endwhile
+ 		if operation!=(compare_action)
+ 			call action_one(operation)
+ 		else
+@@ -1232,6 +1314,9 @@ function action_code_right_number(sd cod
+ 		add codepointer (DWORD)
+ 		callret action_code_right_util(codepointer)
+ 	endif
++	if codepointer#=(function_action) #a function used as a value
++		callret action_definefunction(codepointer)
++	endif
+ 	ss ?right_call=FALSE
+ 	if codepointer#=(call_action_right)
+ 		set right_call (TRUE)
+@@ -1334,6 +1419,8 @@ function action_definefunction(sd codepo
+ 		setcall codepointer action__code_row(codepointer)
+ 		setcall index_current brace_blocks_counter()
+ 	endwhile
++	#the last row of the body must not mark the outer block, the function can be inside an expression
++	set global.rcb (ret_cont_break_nothing)
+ 	#close function marker for return and for..in case
+ 	call brace_blocks_counter_dec()
+ 	#for debug log codeSize
+--- actionswf-1.orig/src/actionparse.oc
++++ actionswf-1/src/actionparse.oc
+@@ -3,7 +3,6 @@ Format ElfObj64
+ include "../include/prog.h" "../include/prog.oh"
+ const cond_block_size=DWORD
+ const brace_blocks_max=100*cond_block_size
+-const swapsdata_max=0x100
+ 
+ #multithread unsafe
+ dataxu flag#1
+@@ -12,8 +11,8 @@ data compare_bool=FALSE
+ datax counter#1
+ datax call_begin#1 #index (DWORD units) of the last parsed call marker
+ datax blocks_mem#brace_blocks_max
+-wordu swapsdata_index=0
+-valuexu swapdsdata#swapsdata_max
++datax try_slots#brace_blocks_max #values index (DWORD units) of the catch name slot of each open try body, the catch closes the last one
++datax try_depth#1
+ 
+ char operations_base="+-*/%&|^<>?"
+ #                     + - * / % & | ^ < > ? ( ! = e1e2
+@@ -21,14 +20,15 @@ char operations_full={0,0,0,0,0,0,0,0,0,
+ char parse_pack_chars={Equals,0,0,0} #but parse_pack_chars[0] is hardcoded this way, a tradeoff with c
+ char member_delims=".["
+ 
+-const swapdata_max=0x400
+ 
+ #win32 with _
+ #all of these are builtin from string/stdlib
+ importx "strcspn" strcspn
+ importx "strchr" strchr
++importx "memcmp" memcmp
+ importx "memcpy" memcpy
+ importx "memmove" memmove
++importx "memset" memset
+ importx "sscanf" sscanf
+ importx "strpbrk" strpbrk
+ importx "malloc" malloc #builtin
+@@ -74,12 +74,19 @@ function cond_blocks_noerror()
+ 	callret cond_blocks_at_index(globalp.counter)
+ endfunction
+ 
+-function cond_blocks_at_index(sd i)
++function cond_blocks_at_index(sdu ?i)
+ 	sd blocks;set blocks #globalp.blocks_mem
+ 	mult i (cond_block_size)
+ 	add blocks i
+ 	return blocks
+ endfunction
++function try_blocks_trail()
++	sd p;set p #globalp.try_slots
++	sdu ?off;set off globalp.try_depth
++	mult off (DWORD)
++	add p off
++	return p
++end
+ 
+ function for_in(sdu ?f)
+ 	set globalp.flag f
+@@ -95,6 +102,7 @@ end
+ 
+ function action_data()
+ 	call brace_blocks_counter_init()
++	set globalp.try_depth 0
+ 	set globalp.type (ret_cont_break_nothing)
+ end
+ function action_parse_init()
+@@ -106,20 +114,6 @@ function action_parse_init()
+ 	call memcpy(a,#c,3)
+ end
+ 
+-function free_a_swap()
+-	dec globalp.swapsdata_index
+-	sv pointer=:
+-	mult pointer globalp.swapsdata_index
+-	add pointer #globalp.swapdsdata
+-	call free(pointer#)
+-end
+-function free_all_swaps()
+-	while globalp.swapsdata_index!=0
+-		call free_a_swap()
+-	end
+-end
+-
+-^import "action_code_get" action_code_get
+ ^import "action_code_values" action_code_values
+ ^import "action_code_values_index" action_code_values_index #full
+ import "action_code_values_index_get" action_code_values_index_get
+@@ -137,6 +131,7 @@ import "swf_actionblock_get_mem_size" sw
+ 
+ import "action_code_set" action_code_set
+ import "action_code_set_pointer" action_code_set_pointer
++import "action_code_set_pointer_at" action_code_set_pointer_at
+ import "error" error
+ const add=Plus
+ const sub=Hyphen
+@@ -149,6 +144,7 @@ const xor=Caret
+ const shl=Lessthan
+ const sar_shr=Greaterthan
+ const ifElse_sign=Questionmark
++const instanceof_sign=0x01   #replaces the "instanceof" word, to be a one char operator
+ #pointer
+ function action_code_row(ss ac,ss ?a_block_detected)
+ 	callret action_code_row_ex(ac,a_block_detected,-1)
+@@ -169,6 +165,7 @@ end
+ import "debug_phase_parse" debug_phase_parse
+ #pointer
+ function action_code_row_ex_wrap(ss ac,ss ?a_block_detected,sd ?else_index)
++	set ac spaces(ac)        #a row can start after "{ " with the space still there
+     sv p_c
+     setcall p_c debug_code()
+     set p_c# ac
+@@ -243,6 +240,18 @@ function action_parse_conditions(ss ac,s
+ 		set p_for_detected# 1 #no parenthesis expression after do
+ 		return pointer
+ 	end
++	#try
++	set pointer str_expression_at_start(ac,"try")
++	if pointer!=ac
++		set pointer spaces(pointer)
++		if pointer#!=(Openingbrace)
++			call error("expecting { after try")
++		endif
++		call action_code_try_open()
++		set p_flags# (try_marker)
++		set p_for_detected# 1 #no parenthesis expression after try
++		return pointer
++	endif
+     #for
+         setcall pointer str_expression_at_start(ac,"for")
+         if pointer=ac;return pointer;endif
+@@ -324,6 +333,7 @@ function action_parse_conditions(ss ac,s
+ endfunction
+ #pointer
+ function action_code_row_parse(ss ac,ss ?a_block_detected,sd ?else_index)
++	set ac spaces(ac)       #spaces after the if/while condition, or after "{"
+ 	if ac#=(Openingbrace)
+         if a_block_detected=(FALSE)
+             call brace_blocks_add_parse((normal_marker))
+@@ -360,6 +370,7 @@ function else_verify(ss ac,sd ?else_inde
+ 
+ 	ss pointer
+ 	!xor bool_is_elseif bool_is_elseif ##same problems with recursive vars at .o
++	setcall ac spaces(ac) #for "} else" , tests/aoc/a
+ 	setcall pointer else_elseif_expression(ac,#bool_is_elseif)
+ 	if ac=pointer
+ 		return ac
+@@ -378,7 +389,7 @@ function else_verify(ss ac,sd ?else_inde
+ 			#
+ 			set c_ind globalp.counter
+ 		endwhile
+-		set ac pointer
++		setcall ac spaces(pointer) #for second "} else" , tests/aoc/a
+ 		ss ?prev_else_elseif;set prev_else_elseif bool_is_elseif
+ 		setcall pointer else_elseif_expression(ac,#bool_is_elseif)
+ 		if prev_else_elseif=(FALSE);if bool_is_elseif=(TRUE)
+@@ -488,7 +499,7 @@ function action_parse_pack(ss ac,ss ?end
+ 			ss test
+ 			set test marker
+ 			sub test 2
+-			sd another_test
++			sv ?another_test
+ 			set another_test test
+ 			sub another_test pointer
+ 			#test for some size for ++ or --
+@@ -609,6 +620,7 @@ endfunction
+ 
+ #pointer
+ function action_code_row_parse_tool_util(ss ac,ss p_op,sd endtype1,sd endtype2)
++	set ac spaces(ac)      #an argument after ,/( starts with the space still there
+     if ac#=0
+         call error("expeting a number, variables operations")
+     endif
+@@ -643,6 +655,9 @@ function action_parse_loop(ss ac,ss p_op
+ 	set end# endtype1
+ 	set end2# endtype2
+     #
++	#&& binds tighter than || : the right side is grouped like it has parentheses
++	ss ?and_open=FALSE
++	ss ?or_open=FALSE
+     whiletrue
+ 		set ac spaces(ac) #ffdec
+ 		ss ?op         ;#op can't be charx, is recursive stack variable, is cleared in two places, here and at sv p_op
+@@ -655,6 +670,7 @@ function action_parse_loop(ss ac,ss p_op
+ 			#set end2# endtype2
+ 			#0 is the marker after op set; used at strings; and logicalAnd logicalOr shr and sar are not needing 0 but it's faster for strings
+ 			set ac spaces(ac) #ffdec
++			call action_parse_word_operator(ac)
+ 			set op ac#;set ac# 0
+ 			set was_parenthesis 1
+ 		endif
+@@ -668,6 +684,8 @@ function action_parse_loop(ss ac,ss p_op
+ 			setcall ac action_code_take_main(ac,#op,#globalp.operations_full)
+ 			if op=(ifElse_sign)
+ 				inc ac
++				call action_parse_close_group(and_open)
++				call action_parse_close_group(or_open)
+ 				call action_code_set((ifElse_start))
+ 				set p_ifElse_bool# (TRUE)
+ 				setcall ac action_code_row_parse_tool(ac,(Colon))
+@@ -686,21 +704,44 @@ function action_parse_loop(ss ac,ss p_op
+ 				if p_op!=0
+ 					set p_op# op
+ 				endif
++				call action_parse_close_group(and_open)
++				call action_parse_close_group(or_open)
+ 				set end# saved_end
+ 				set end2# saved_end2
+ 				return ac
+ 			endif
+ 			setcall bl action_parse_utilEndTypes(op,p_op,endtype1,endtype2)
+ 			if bl=(TRUE)
++				call action_parse_close_group(and_open)
++				call action_parse_close_group(or_open)
+ 				set end# saved_end
+ 				set end2# saved_end2
+ 				return ac
+ 			endif
+ 			sd ?x;setcall x action_parse_take_action(op,ac)
+-			call action_code_set(x)
++			if x=(ActionAnd)
++				call action_parse_close_group(and_open)
++				call action_code_set(x)
++				call action_code_set((parenthesis_start))
++				set and_open (TRUE)
++			elseif x=(ActionOr)
++				call action_parse_close_group(and_open)
++				call action_parse_close_group(or_open)
++				set and_open (FALSE)
++				call action_code_set(x)
++				call action_code_set((parenthesis_start))
++				set or_open (TRUE)
++			else
++				call action_code_set(x)
++			endelse
+ 		endelse
+     endwhile
+ endfunction
++function action_parse_close_group(ss ?is_open)
++	if is_open=(TRUE)
++		call action_code_set((math_end))
++	endif
++endfunction
+ #action
+ function action_parse_take_action(ss ?op,ss ac)
+ 	sd ?x
+@@ -716,6 +757,7 @@ function action_parse_take_action(ss ?op
+ 		dec ac
+ 		if ac#=(or);set x (ActionOr);else;set x (ActionBitOr);endelse
+ 	elseif op=(xor);set x (ActionBitXor)
++	elseif op=(instanceof_sign);set x (ActionInstanceOf)
+ 	elseif op=(shl);set x (ActionBitLShift)
+ 	elseif op=(sar_shr)
+ 		sub ac 2  #here there is already >> test
+@@ -768,6 +810,65 @@ function action_code_extended_operations
+ 
+     return pointer
+ endfunction
++#newpos
++function compat_words(ss pointer,sd pos)
++	#ffdec compatibility with deprecated and/or
++	set pos compat(pointer,pos," and ","&&")
++	#no "if not found": an earlier "or" must be seen too: b or c and d
++	set pos compat(pointer,pos," or ","||")
++	set pos compat_instanceof(pointer,pos)
++	#https://help.adobe.com/en_US/as3/learn/WSf00ab63af761f1702761490412937d6fc9b-7fda.html   && < ||
++	#AS2 follows the same ECMAScript rule, as do C, Java and JavaScript, the ECMA-262 grammar
++
++	return pos
++endfunction
++#newpos
++function compat_instanceof(ss pointer,sd pos)
++	ss p;set p pointer
++	ss last;set last pointer
++	add last pos
++	sub last 12   #strlen(" instanceof ")
++	while p<=^last
++		sd ?c;set c memcmp(p," instanceof ",12)
++		if c=0
++			inc p
++			set p# (instanceof_sign)
++			inc p
++			call memset(p,(Space),9)
++			dec p
++			sub p pointer
++			return p
++		end
++		inc p
++	end
++	return pos
++end
++#ffdec deprecated and/or when the value before is not a variable: "a" and b , f() or b , (a) and b
++#pointer is where the operator is expected
++function action_parse_word_operator(ss pointer)
++	ss second;set second pointer
++	inc second
++	ss next
++	setcall next str_expression_at_start(pointer,"and")
++	if next!=pointer
++		set pointer# (Ampersand)
++		set second# (Ampersand)
++		inc second
++		set second# (Space)
++		ret
++	endif
++	setcall next str_expression_at_start(pointer,"or")
++	if next!=pointer
++		set pointer# (Verticalbar)
++		set second# (Verticalbar)
++		ret
++	endif
++	setcall next str_expression_at_start(pointer,"instanceof")
++	if next!=pointer
++		set pointer# (instanceof_sign)
++		call memset(second,(Space),9)
++	endif
++endfunction
+ #pointer
+ function action_code_take_main(ss ac,ss p_op,ss delims)
+ 	#a string
+@@ -775,10 +876,24 @@ function action_code_take_main(ss ac,ss
+ 	setcall pointer action_code_str(ac)
+ 	if pointer!=(NULL)
+ 		set pointer spaces(pointer) ;#ffdec _text.message = \"Angle: \" +b
++		call action_parse_word_operator(pointer)
+ 		set p_op# pointer#;set pointer# 0
+ 		return pointer
+ 	endif
+ 
++	#a function as a value: f(function(c){}) , return function(){}
++	ss func
++	setcall func str_expression_at_start(ac,"function")
++	if func!=ac
++		if func#=(Openparenthesis)
++			setcall func action_code_parse_deffunction(ac)
++			set func spaces(func)
++			call action_parse_word_operator(func)
++			set p_op# func#;set func# 0
++			return func
++		endif
++	endif
++
+ 	ss ?excla
+ 	if ac#=(Exclamationmark)
+ 		inc ac
+@@ -797,6 +912,14 @@ function action_code_take_main(ss ac,ss
+ 
+ 	#a function
+ 	ss cursor;set cursor pointer
++	#typeof something : same code as typeof(something)
++	setcall pointer action_code_parse_typeof(cursor,ac,p_op,delims)
++	if pointer!=(NULL)
++		if excla=(TRUE)
++			call action_code_set((ActionNot))
++		end
++		return pointer
++	endif
+ 	setcall pointer action_code_parse_new_or_call(cursor,(call_action_right),ac)
+ 	if pointer!=cursor
+ 		#a().b() : chained calls
+@@ -817,10 +940,14 @@ function action_code_take_main(ss ac,ss
+ 			set pointer action_code_call_member_tail(pointer,delims)
+ 			break
+ 		end
++		if ac!=cursor
++			call action_code_set((math_end)) #closes the unary minus parenthesis
++		end
+ 		if excla=(TRUE)
+ 			call action_code_set((ActionNot))
+ 		end
+ 		set pointer spaces(pointer) #ffdec
++		call action_parse_word_operator(pointer)
+ 		set p_op# pointer#;set pointer# 0
+ 		return pointer
+ 	endif
+@@ -829,18 +956,13 @@ function action_code_take_main(ss ac,ss
+ 	sd pos
+ 	setcall pos strcspn(pointer,delims)
+ 
+-	#ffdec compatibility with deprecated and/or
+-	sd was;set was pos
+-	set pos compat(pointer,pos," and ","&&")
+-	if was=pos
+-		set pos compat(pointer,pos," or ","||")
+-	end
+-
++	set pos compat_words(pointer,pos)
+ 	add pointer pos
+ 	while pointer#=(Openingbracket)
+ 		setcall pointer brackets_test(pointer)
+ 		#continue with the member
+ 		setcall pos strcspn(pointer,delims)
++		set pos compat_words(pointer,pos)
+ 		add pointer pos
+ 	endwhile
+ 	call memtrailstrict(pointer)
+@@ -851,6 +973,51 @@ function action_code_take_main(ss ac,ss
+ 	end
+ 	return pointer
+ endfunction
++#pointer/NULL
++function action_code_parse_typeof(ss cursor,ss ac,ss p_op,ss delims)
++	#typeof something is written like the call typeof(something), the operand is only the next value: typeof a=="number" is (typeof a)=="number"
++	#typeof(something) stays the normal function call
++	ss pointer
++	setcall pointer str_expression_at_start(cursor,"typeof")
++	if pointer=cursor
++		return (NULL)
++	endif
++	ss after;set after cursor
++	add after 6   #strlen of typeof
++	set pointer spaces(pointer)
++	if pointer=after
++		return (NULL)
++	endif
++	if pointer#=(Nullchar)
++		call error("typeof expects a value")
++	endif
++	if ac!=cursor
++		call pointer_prefix()   #-typeof a : stays before the call, like at calls
++	endif
++	sd ?marker;setcall marker action_code_values_index_get()
++	call action_code_set((call_action_right))
++	set after# 0   #the end of the name, like the ( at calls
++	call action_code_set_pointer((no_pointer))
++	call action_code_set_pointer(cursor)
++	#the one argument
++	if pointer#=(Openparenthesis)
++		call action_code_set((parenthesis_start))
++		inc pointer
++		setcall pointer action_code_row_parse_tool(pointer,(Closeparenthesis))
++		set pointer spaces(pointer) # typeof (a) ==
++		call action_parse_word_operator(pointer)
++		set p_op# pointer#;set pointer# 0
++	else
++		setcall pointer action_code_take_main(pointer,p_op,delims)
++	endelse
++	call action_code_set((math_end))
++	call action_code_set((args_end))
++	if ac!=cursor
++		call action_code_set((math_end)) #closes the unary minus parenthesis
++	endif
++	set globalp.call_begin marker
++	return pointer
++endfunction
+ #pointer
+ function brackets_test(ss pointer)
+ 	ss ?multidim=1
+@@ -915,6 +1082,8 @@ function action_code_take_pointer(sd ac)
+     endelse
+ endfunction
+ function pointer_prefix()
++	#unary minus is (0-x), the caller adds math_end after x
++	call action_code_set((parenthesis_start))
+ 	call action_code_set((ap_Integer))
+ 	call action_code_set(0)
+ 	call action_code_set((ActionSubtract))
+@@ -942,6 +1111,7 @@ function numeric_code_orConstruction(ss
+ 				call pointer_prefix()
+ 				set pointer spaces(pointer)
+ 				call action_code_take_pointer(pointer)
++				call action_code_set((math_end)) #closes the unary minus parenthesis
+ 				return (TRUE)
+ 			end
+ 			sd ?b=-1^doubleH_sign
+@@ -1042,10 +1212,12 @@ function action_code_call_member_tail(ss
+ 	ss tail;set tail pointer
+ 	sd pos
+ 	set pos strcspn(tail,delims)
++	set pos compat_words(pointer,pos)
+ 	add pointer pos
+ 	while pointer#=(Openingbracket)
+ 		setcall pointer brackets_test(pointer)
+ 		setcall pos strcspn(pointer,delims)
++		set pos compat_words(pointer,pos)
+ 		add pointer pos
+ 	endwhile
+ 	call memtrailstrict(pointer)
+@@ -1201,13 +1373,71 @@ function brace_blocks_remove_parse(ss ac
+ 				call action_code_set((whileblock_end))
+ 			elseif type=(do_marker) #braced or not, the tail follows the body
+ 				set ac do_while_tail(ac)
+-			else #if_marker function_marker
++			else #if_marker function_marker try_marker catch_marker
+ 				call action_code_set(type) #block_end
++				if type=(try_marker)
++					if consecutive=(consecutive_flag)
++						call error("try must be inside braces")
++					endif
++					set ac action_code_parse_catch(ac)
++				endif
+ 			endelse
+ 		endif
+ 	endwhile
+ 	return ac
+ endfunction
++#try { : the catch name is not known here, a slot is kept for it in the values and is set when the catch is parsed (code writes the name in the header, before the try body)
++function action_code_try_open()
++	if globalp.try_depth=(brace_blocks_max)
++		call error("too many nested try blocks")
++	endif
++	call action_code_set((try_start))
++	sd ?slot;setcall slot action_code_values_index_get()
++	call action_code_set_pointer((NULL))
++	sd p;set p try_blocks_trail()
++	set p# slot
++	inc globalp.try_depth
++endfunction
++#pointer, ac is right after the } of a try body: catch ( name ) {
++function action_code_parse_catch(ss ac)
++	ss pointer
++	set ac spaces(ac)
++	setcall pointer str_expression_at_start(ac,"catch")
++	if pointer=ac
++		call error("expecting catch after the try block")
++	endif
++	set pointer spaces(pointer)
++	if pointer#!=(Openparenthesis)
++		call error("expecting ( after catch")
++	endif
++	inc pointer
++	set pointer spaces(pointer)
++	ss name;set name pointer
++	sd len;setcall len strcspn(pointer," )")
++	if len=0
++		call error("expecting the variable name at catch")
++	endif
++	ss name_end;set name_end pointer
++	add name_end len
++	set pointer name_end
++	set pointer spaces(pointer)
++	if pointer#!=(Closeparenthesis)
++		call error("expecting ) at catch")
++	endif
++	inc pointer
++	set name_end# 0
++	set pointer spaces(pointer)
++	if pointer#!=(Openingbrace)
++		call error("expecting { after catch(...)")
++	endif
++	inc pointer
++	#
++	dec globalp.try_depth
++	sd p;set p try_blocks_trail()
++	call action_code_set_pointer_at(p#,name)
++	call brace_blocks_add_parse((catch_marker))
++	return pointer
++endfunction
+ #pointer, ac is right after the do body: while ( condition ) ;
+ function do_while_tail(ss ac)
+ 	ss p
+@@ -1303,6 +1533,20 @@ function write_forward_offset_base(sdu ?
+ 		callg debug_phase_code_add_jump_if(mem,xlog_j)
+ 	end
+ endfunction
++#the sizes of the try and catch bodies are counted from the start of the body (the name follows the size words), unlike the forward offsets
++function write_try_size(sdu ?wordpos,sdu ?bodystart)
++	sd mem
++	sdu ?size
++	!xor size size ## c problem
++	call swf_actionblock_get_mem_size(#mem,#size)
++	#
++	add mem wordpos
++	sub size bodystart
++	if size>^(maxuint16)
++		call error("try/catch block is too big")
++	endif
++	call stack_to_word_arg(size,mem)
++endfunction
+ function forward_jump_check(sd ?size) #is short is swf<x related to totalvalues #is swu but what if is going to 0x10000 at c?
+ 	if size>^0x7fFF
+ 		call error("offset>(signed word size) error")
+@@ -1613,54 +1857,22 @@ function action_code_parse_function_argu
+         return pointer
+     endif
+ 	#
+-	#need to swap the arguments for the call function
+-	sd cursor
+-	set cursor get_a_swap()
+-	sd ?all_nr=swapdata_max*:
+-	sd ?nr
+-	set nr all_nr
+-	add cursor nr
+-
+-	sd start_data
+-	sd data
+-	setcall start_data action_code_get()
+-	sub start_data action_code_values()
+-	set data start_data
+-
+-	sd sizemark
+-	setcall sizemark action_code_values_index()
+-	sd ?sizepointer
+-	set sizepointer sizemark#
+-	#
++	#the arguments must be in reverse order for the call: each new one is moved before the previous ones
++	#in place, a function argument can be of any size
++	sd ?begin;setcall begin action_code_values_index_get()
++
+ 	ss ?op=0
+ 	while op!=close
+-        setcall pointer action_code_row_parse_tool_util(pointer,#op,comma,close)
+-        if op=0
+-            call error("close the function arguments sign expected: )")
+-        endif
+-        #
+-        sd ?dif
+-        set dif sizemark#
+-        sub dif sizepointer
+-        set sizepointer sizemark#
+-        mult dif (DWORD)
+-        #
+-        sub nr dif
+-        if nr<0
+-            call error("too many function arguments")
+-        endif
+-        sub cursor dif
+-
+-		add data action_code_values()
+-		call memcpy(cursor,data,dif) #copy at end arguments
+-		sub data action_code_values()
+-		add data dif
++		sd ?mid;setcall mid action_code_values_index_get()
++		setcall pointer action_code_row_parse_tool_util(pointer,#op,comma,close)
++		if op=0
++			call error("close the function arguments sign expected: )")
++		endif
++		if mid!=begin
++			sd ?end;setcall end action_code_values_index_get()
++			call action_code_values_rotate(begin,mid,end)
++		endif
+ 	endwhile
+-	add start_data action_code_values()
+-
+-	sub all_nr nr
+-	call memcpy(start_data,cursor,all_nr) #copy swaped arguments
+-	call free_a_swap()
+ 
+ 	return pointer
+ endfunction
+@@ -1739,20 +1951,4 @@ function action_code_parse_function_defa
+ 	endwhile
+ endfunction
+ 
+-function get_a_swap()
+-	#will be blocked by topmost size (too many function arguments). information an a() from a(a(...)) is 0x2c(44) at .x
+-	if globalp.swapsdata_index<(swapsdata_max)
+-		sd a;set a malloc(:*swapdata_max)
+-		if a!=(NULL)
+-			sv pointer=:
+-			mult pointer globalp.swapsdata_index
+-			add pointer #globalp.swapdsdata
+-			set pointer# a
+-			inc globalp.swapsdata_index
+-			return a
+-		end
+-	end
+-	call error("error at function call arguments swap")
+-end
+-
+ entryraw globalp()
+--- actionswf-1.orig/src/util.oc
++++ actionswf-1/src/util.oc
+@@ -316,7 +316,7 @@ function compat(ss pointer,sd max,ss aga
+ 	add max pointer
+ 	sd start;set start pointer
+ 	sub max s
+-	while pointer<^max  ## = ? will not be logical to end like "abc and"
++	while pointer<=^max  ##= for "a and !b", the match ends where the ! starts
+ 		datax c#1;set c memcmp(pointer,against,s)
+ 		if c=0
+ 			inc pointer
+@@ -350,7 +350,6 @@ endfunction
+ 
+ #
+ 
+-import "free_all_swaps" free_all_swaps
+ function freelater() #forced free
+ 	#this can be after code_values(in last_free); but normal is this at action and last_free at swf_done(without this)
+ 	call action_debug_free_macro()
+@@ -360,7 +359,6 @@ function freelater() #forced free
+ 	call file_resources_free()
+ 
+ 	#swaps
+-	call free_all_swaps()
+ endfunction
+ 
+ #bool
+@@ -406,9 +404,6 @@ function ainit()
+ 	return globalt.ainit_bool
+ end
+ 
+-importx "malloc" malloc
+-importx "fclose" fclose
+-
+ import "action_error" action_error
+ import "freereset" freereset   #..x with no args
+ import "action_debug_free_macro" action_debug_free_macro
+@@ -449,15 +444,6 @@ endfunction
+ function memalloc(sd size)
+ 	callret memrealloc(0,size)
+ endfunction
+-function memalloc_errors(sd size,sd file)
+-	sd mem
+-	set mem malloc(size)
+-	if mem!=(NULL)
+-		return mem
+-	end
+-	call fclose(file)
+-	return (NULL)
+-endfunction
+ 
+ #inits
+ 
+@@ -662,7 +648,7 @@ end
+ 
+ #alloc
+ function dupreserve_string(ss str)
+-    sd len
++	svu ?len
+     setcall len strlen(str)
+     inc len
+ 	callret memalloc(len)
+--- actionswf-1.orig/src/x.oc
++++ actionswf-1/src/x.oc
+@@ -99,6 +99,10 @@ importx "sprintf" sprintf
+ importx "fseek" fseek
+ ^importx "fread" fread 4
+ importx "fclose" fclose
++importx "unlink" unlink
++importx "free" free
++importx "ftell" ftell
++importx "malloc" malloc
+ 
+ importx "printf" printf
+ 
+@@ -149,9 +153,8 @@ end
+ import "error" error
+ ^import "memalloc" memalloc 1
+ ^import "f_open_mem" f_open_mem 2
++^import "f_open_mem_ex" f_open_mem_ex 2
+ ^import "f_tell" f_tell 1
+-^import "f_tell_errors" f_tell_errors 1
+-^import "memalloc_errors" memalloc_errors 2
+ 
+ function x_init(sd ?flags,sd path)
+ 	vstr err="swf started, x not closed"
+@@ -178,13 +181,33 @@ function x_init(sd ?flags,sd path)
+ 
+ 			set globalx.twice (FALSE)
+ 		else #restore ,no parse, no log/alt
+-			sd file;set file f_open_mem(b,"rb")
++			sd file;set file f_open_mem_ex(b,"rb") #b is still needed for unlink
+ 			call fseek(file,0,(SEEK_END))
+-			set globalx.xend f_tell_errors(file)
++
++			set globalx.xend ftell(file)
++			if globalx.xend=-1
++				call fclose(file)
++				call free(b)
++				call error("ftell failed at x")
++			end
++
+ 			call fseek(file,0,(SEEK_SET))
+-			set globalx.xmem memalloc_errors(globalx.xend,file)
++
++			set globalx.xmem malloc(globalx.xend)
++			if globalx.xmem=(NULL)
++				call fclose(file)
++				call free(b)
++				call error("malloc failed at x")
++			end
++
+ 			call fread(globalx.xmem,globalx.xend,1,file)
+ 			call fclose(file)
++			sd ?xun=flag_x_unlink
++			and xun flags
++			if xun!=0
++				call unlink(b) #the content is already in xmem
++			end
++			call free(b)
+ 			set globalx.xpointer globalx.xmem
+ 			add globalx.xend globalx.xpointer
+ 
+--- actionswf-1.orig/tests/.expected/a.swf.log
++++ actionswf-1/tests/.expected/a.swf.log
+@@ -1,6 +1,6 @@
+ 0
+ 0
+-148
++174
+ 
+ /*
+ debug_x
+@@ -123,11 +123,10 @@ a=b().c;
+ a=b.c().d;
+ a=eval("")[0];
+ 
+-//do-while
+-a=1;do{a=a+1;trace(a);}while(a<5);
+-a=1;do a=a+1;while(a<5);trace(a);
+-a=1;do{trace(a);if(a>2){a=a+2;continue;}a=a+1;}while(a<6);
+-a=1;do{if(a>2)break;a=a+1;}while(a<6);trace(a);
++//and or
++if (a == 0) { } else if (a == 1) { } else if (a == 2) { }
++c = a and !b;
++trace(a == "b" and c);
+ 
+ //chained calls
+ a.b(c).dd();
+@@ -149,6 +148,33 @@ a.b(c).x.d(e).y.f(g);
+ a.b(c).x.d().e=1;
+ b=a.b(c).x.d();
+ 
++//do-while
++a=1;do{a=a+1;trace(a);}while(a<5);
++a=1;do a=a+1;while(a<5);trace(a);
++a=1;do{trace(a);if(a>2){a=a+2;continue;}a=a+1;}while(a<6);
++a=1;do{if(a>2)break;a=a+1;}while(a<6);trace(a);
++
++a.addEventListener("b", function(c) {});//inline function
++
++//instanceof
++x = a instanceof B;
++x = a.b[0] instanceof c.D;
++x = a() instanceof B;
++x = a.b(c).d() instanceof B;
++x = "a" instanceof String;
++x = (a) instanceof B;
++x = (a instanceof B) == false;
++x = a instanceof B and c instanceof D;
++if(a instanceof B || c){}
++x = a instanceof B ? c : d;
++trace(a instanceof B);
++
++//typeof
++x = typeof a;
++if(typeof (a) == "number")
++	x = -typeof a;
++x = !typeof a;
++
+ *5,9\0009{
+ *1,5,%
+ *1}
+@@ -227,10 +253,9 @@ b=a.b(c).x.d();
+ *1^0^0,9,@^0,2,,
+ *1^0^0,9,^0,2,@^0,2,,
+ *1^0^0^0,B,@,5,,
+-*3^0,7,|/^0^0,4,,5,,^0,2,,^0,2,,5,,2$2D/
+-*1^0,7,|/^0^0,4,,5,,^0,2,,5,,2$26/^0,2,,
+-*1^0,7,|/^0,2,,^0,2,,5,,,2/^0^0,4,,5,,,2+17/^0^0,4,,5,,&12^0,2,,5,,2$59/
+-*1^0,7,|/^0,2,,5,,,2/,2!+5/^0^0,4,,5,,^0,2,,5,,2$40&26/^0,2,,
++*3^0,2,,5,,,2/,2+5/^0,2,,5,,,2/,2+5/^0,2,,5,,,2/+0/
++*1&15&2F^0^0,4,^0,2,,,,
++*1^0,2,^0,2,^0,2,,,
+ *3^0,7,^0,7,^0,2,@^0,2,@,
+ *1^0,2,^0,2,^0,7,^0,7,^0,2,@^0,2,@,
+ *1^0,2,^0,7,^0,7,^0,7,^0,2,@^0,2,@^0,2,@,
+@@ -247,6 +272,24 @@ b=a.b(c).x.d();
+ *1^0,2,^0,7,^0,7,^0,7,^0,2,@^0,2,^0,2,@^0,2,^0,2,@,
+ *1^0,7,^0,7,^0,2,@^0,2,^0,2,@^0,7,
+ *1^0^0,9,^0,7,^0,2,@^0,2,^0,2,@,
++*3^0,7,|/^0^0,4,,5,,^0,2,,^0,2,,5,,2$2D/
++*1^0,7,|/^0^0,4,,5,,^0,2,,5,,2$26/^0,2,,
++*1^0,7,|/^0,2,,^0,2,,5,,,2/^0^0,4,,5,,,2+17/^0^0,4,,5,,&12^0,2,,5,,2$59/
++*1^0,7,|/^0,2,,5,,,2/,2!+5/^0^0,4,,5,,^0,2,,5,,2$40&26/^0,2,,
++*5,7\0000{}^0^0,9,^0,2,@,^0^0,4,^0,2,,,
++*1^0^0,4,^0,2,,5,^0,2,^0,2,,,
++*1^0^0,9,@^0,2,,,
++*1^0^0,9,^0,7,^0,2,@^0,2,@^0,2,,,
++*1^0^0^0,6,,,
++*1^0^0,4,^0,2,,,
++*1^0^0,4,^0,2,,,2,,
++*1^0^0,4,^0,2,,^0,2,^0,2,,,,
++*1^0,2,^0,2,,^0,2,,,,2/+0/
++*1^0^0,4,^0,2,,,,2{^0,2,,2+B/^0,2,},
++*1^0,2,^0,2,,,
++*3^0^0,4,,,
++*2^0,2,,^0,2,,,2/^0^0,9,,,,+10/
++*1^0^0,4,,,,
+ 0
+ 0
+ 1
+@@ -273,3 +316,15 @@ Object.registerClass('carSymbol',Vehicle
+ 2
+ 
+ 1
++0
++
++
++0
++0
++5
++
++//try catch
++try { invalidProgram.upload(new Array(), new Array()); } catch (error) { invalidUploadCaught = true; }
++//action script 2, not recognized in swfdump
++
++*4,D^0,7,^0,7,^0,7,^0,2,@,^0,4,
+--- actionswf-1.orig/tests/.expected/a.swf.txt
++++ actionswf-1/tests/.expected/a.swf.txt
+@@ -1,61 +1,72 @@
+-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
+-TpYCAAgFUh2WDAAIAQcBAAAABwIAAABHPAAAAA==
++T2JqZWN0AByWDwAAcmVnaXN0ZXJDbGFzcwBSFwA/A5oOAACIjAAeAHRoaXMAYQBBcnJheQBiAGMA
++ZABlAHEAZgBnAGgAbgAAT2JqZWN0AGNsYXNzMQBwcm90b3R5cGUAZnVuYzEAQVNTZXRQcm9wRmxh
++Z3MAY2xhc3MyAF9fcHJvdG9fXwBjb25zdHJ1Y3RvcgBmdW5jMgBjbGFzczMAIABkZAB4AHkAQgBE
++ADAwMDAwAJsJAGZuAAEAYQASAJYFAAcAAAAAF5YFAAcCAAAAPpYHAAcAAAAACAAclgIACABOlgwA
++AGdldFZlcnNpb24AUheWAgAIAByWAgAIAE6WBAAIAAgAHE+WDgAIAQcBAAAABwEAAAAIAkAdlgwA
++CAMH/v///wcCAAAAR5YFAAcCAAAAC5YFAAcCAAAADJYFAAcCAAAADZYFAAcCAAAAP5YFAAcCAAAA
++YJYFAAcCAAAAYZYFAAcCAAAAYpYFAAcCAAAASJYFAAcCAAAAZ5YFAAcCAAAASZYFAAcCAAAASRKW
++BQAHAgAAAGcSlgUABwIAAABIEpYFAAcCAAAAY5YFAAcCAAAAZJYFAAcCAAAAZZYFAAcCAAAAEJYF
++AAcCAAAAERKdAgANAJYFAAcCAAAAmQIACACWBQAHAwAAADyWCwAIBAYzM/M/MzMzMzyWBAAIBQgB
++HJYFAAcAAAAATjyWBAAIBggHPJYHAAgIBwIAAAAdlgIACAlBlgIACAk7F5YCAAgAHJYCAAgIOheW
++AgAICpsFAAAAAA8AlgUABwEAAAAXlgIACAFBHZYKAABpAAcAAAAACAo9PJYKAAcCAAAABwIAAABJ
++Ep0CABAAlgMAAGoAQZYFAAcJAAAAPpYKAAcCAAAABwIAAABJEp0CAAwAlgMAAGsAQZkCAAcAlgMA
++AGwAQZYKAAcDAAAABwMAAABJEp0CAAAAlgoABwIAAAAHAgAAAEkSnQIADACWAwAAbQBBmQIA4P+W
++AgAICEwcUB2WAgAICEwcUR2WAgAICEwclgUABwIAAABHHZYHAAgLBwIAAAA8mQIACQCWAgAIC0wc
++UB2WAgAICxyWBQAHAwAAAEgSnQIAAACWAgAIARxVhwEAAJYBAAJJnQIADgCWBQAAbwAEADyZAgDk
++/5YCAAgBHJYFAAcAAAAATlWHAQAAlgEAAkmdAgAWAJYCAAgBHJYHAAcAAAAABABPmQIA3P+ZAgAR
++AJkCAPb/lgMAAHAAQZkCAOr/lgIACAwcEp0CAAUAmQIA7/+WCQAIAQcAAAAACA1AHZYCAAgBHJYH
++AAgDBwMAAABPlgIACAEclg4ACAQHAQAAAAcBAAAACAJAT5YCAAgBHJYCAAgETpYKAAcAAAAABwUA
++AABPlgIACAEclgkACAUHAAAAAAgNQE+WAgAIARyWAgAIBU6WBwAIBgcCAAAAT5YCAAgBHJYCAAgD
++TYcBAABNTJYCAAQATU5QT5YCAAgBHJYCAAgETpYFAAcAAAAATYcBAABNTJYCAAQATU5RT5YCAAgB
++HJYCAAgFTpYCAAgGTYcBAABNTJYCAAQATU6WBQAHAgAAAEdPlgQACAEIAxyWBQAHAQAAAEmdAgAL
++AJYCAAgHHJkCAAcAlgMAAHcAHB2WAgAIDpsFAAAAAA8AlgUABwIAAAAXlgIACA4mPJYCAAgOHJYC
++AAgPTpYCAAgQmwUAAAAADwCWBQAHAwAAABeWAgAIECZPlggABwEAAAACCA4clgIACA9OlgcABwMA
++AAAIET0XlgIACBKbBQAAAAA5AJYFAAcEAAAAF5YCAAgSJpYHAAcAAAAACAAclgIACBNOlgIACBRS
++F5YHAAcAAAAACAAclgIACBBSFzyWAgAIEhyWAgAID06WBAAIEwgOHJYCAAgPTk+WAgAIEhyWAgAI
++D06WBAAIFAgOHE+WAgAIEhyWAgAID06WAgAIFZsFAAAAAA8AlgUABwUAAAAXlgIACBUmT5YIAAcB
++AAAAAggSHJYCAAgPTpYHAAcDAAAACBE9F5YCAAgWmwUAAAAAOQCWBQAHBgAAABeWAgAIFiaWBwAH
++AAAAAAgAHJYCAAgTTpYCAAgUUheWBwAHAAAAAAgAHJYCAAgVUhc8lgIACBYclgIACA9OlgQACBMI
++EhyWAgAID05PlgIACBYclgIACA9OlgQACBQIEhxPlgsAAG8zAAcAAAAACBZAPJYHAAEBAIA/CBdH
++lgkABgAA8D8AAAAQR5YCAAgXR5YFAAEAAIAARyaWCwAGAAAAOAAAAAAIF0eWBQABAAAAf0cmlgsA
++BgAA8EcAAAAACBdHlgUAAQAAgH9HlgIACBdHlgUAAQAAgP9HlgIACBdHlgUAAQAAAABHlgIACBdH
++lgUAAQAAAIBHJpYJAAYAAAgAAAAAACabCgBuAAIAYQBiAB0AlgUABwcAAAAXlgIACAEclgIACBdH
++lgIACAMcRyaWGQAG////f/////8G//////////8HAgAAAAgLPReWCQAIAQcAAAAACA1APJYCAAgB
++HJYMAAB2YWx1ZQAHAgAAAE+WAgAIARyWLgAHAQAAAABmYXN0Q2FyX21jAABjYXJTeW1ib2wABwQA
++AAAAYXR0YWNoTW92aWUAPRebCgBnb3RvcwAAAEkAlgUABwgAAAAXlgIACAEcEp0CABoAlgIACAMc
++Ep0CAAUAmQIAFQCWBQAHAgAAAD6WAgAIAxwSnQIACQCWBQAHAQAAAD6ZAgDd/5YHAAcAAAAACAE9
++lgcACAMHAQAAAE+WBwAHAAAAAAgBHJYCAAgDUpYHAAgEBwEAAABPlgkACAEHAAAAAAgDPZYCAAgE
++Th2WCQAIAQcAAAAACAMclgIACARSlgIACAVOHZYPAAgBCAwHAQAAAABldmFsAD2WBQAHAAAAAE4d
++lgIACAEclgUABwAAAABJEp0CAAUAmQIALwCWAgAIARyWBQAHAQAAAEkSnQIABQCZAgAVAJYCAAgB
++HJYFAAcCAAAASRKdAgAAAJYEAAgECAEclgIACAMcEhAdlgIACAEclgIACANJlgIACAQcECaWBwAH
++AAAAAAgEHJYHAAcBAAAACAEclgIACANSlgIACBhSF5YCAAgIHJYCAAgGHJYHAAcCAAAACAQclgcA
++BwEAAAAIARyWAgAIA1KWAgAIBVIXlgIACAkclgcABwEAAAAIBhyWBwAHAQAAAAgEHJYHAAcBAAAA
++CAEclgIACANSlgIACAVSlgIACAhSF5YHAAcAAAAACAQclgcABwEAAAAIARyWAgAIA1KWAgAIBVKW
++BwAIGQcBAAAAT5YJAAgDBwAAAAAIBByWBwAHAQAAAAgBHJYCAAgDUpYCAAgFUh2WBAAIAwgJHJYH
++AAcBAAAACAYclgcABwEAAAAIBByWBwAHAQAAAAgBHJYCAAgDUpYCAAgYUpYCAAgIUh2WDgAIAwcB
++AAAABwAAAAAIBByWBwAHAQAAAAgBHJYCAAgDUpYCAAgFUkcdlg4ACAMHAAAAAAcAAAAACAQclgcA
++BwEAAAAIARyWAgAIA1KWAgAIBVILHZYJAAgDBwAAAAAIBByWBwAHAQAAAAgBHJYCAAgDUpYCAAgF
++UpYCAAgZTh2WBAAIAwgJHJYHAAcBAAAACAYclgIACAhSlgcABwEAAAAIBByWBwAHAQAAAAgBHJYC
++AAgDUpYCAAgFUh2WBwAHAAAAAAgEHJYHAAcBAAAACAEclgIACANSlgIACBlOlgIACAVSF5YCAAgI
++HJYCAAgGHJYHAAcCAAAACAQclgcABwEAAAAIARyWAgAIA1KWAgAIGU6WAgAIGk6WAgAIBVIXlgcA
++BwAAAAAIBByWBwAHAQAAAAgBHJYCAAgDUpYCAAgZTpYFAAcBAAAATpYCAAgFUheWAgAICRyWBwAH
++AQAAAAgGHJYHAAcBAAAACAQclgcABwEAAAAIARyWAgAIA1KWAgAIGU6WAgAIBVKWAgAIGk6WAgAI
++CFIXlgcABwAAAAAIBByWBwAHAQAAAAgBHJYCAAgDUpYCAAgZTpYCAAgFUpYHAAgGBwEAAABPlgkA
++CAMHAAAAAAgEHJYHAAcBAAAACAEclgIACANSlgIACBlOlgIACAVSHZYHAAgBBwEAAAAdlgQACAEI
++ARyWBQAHAQAAAEcdlgIACAEcJpYCAAgBHJYFAAcFAAAASJ0CANP/lgcACAEHAQAAAB2WBAAIAQgB
++HJYFAAcBAAAARx2WAgAIARyWBQAHBQAAAEidAgDa/5YCAAgBHCaWBwAIAQcBAAAAHZYCAAgBHCaW
++AgAIARyWBQAHAgAAAGcSnQIAFwCWBAAIAQgBHJYFAAcCAAAARx2ZAgASAJYEAAgBCAEclgUABwEA
++AABHHZYCAAgBHJYFAAcGAAAASJ0CAKf/lgcACAEHAQAAAB2WAgAIARyWBQAHAgAAAGcSnQIABQCZ
++AgAmAJYEAAgBCAEclgUABwEAAABHHZYCAAgBHJYFAAcGAAAASJ0CAMD/lgIACAEcJpsHAAABAGMA
++CQCWBQAHCQAAABeWCQAIAwcCAAAACAEclhIAAGFkZEV2ZW50TGlzdGVuZXIAUheWBAAIGQgBHJYC
++AAgbHFQdlgQACBkIARyWAgAIA06WBQAHAAAAAE6WAgAIBByWAgAIHE5UHZYJAAgZBwAAAAAIAT2W
++AgAIGxxUHZYJAAgZBwAAAAAIBByWBwAHAQAAAAgBHJYCAAgDUpYCAAgFUpYCAAgbHFQdlgwACBkI
++AQBTdHJpbmcAHFQdlgQACBkIARyWAgAIGxxUHZYEAAgZCAEclgIACBscVJYCAAUASR2WBAAIGQgB
++HJYCAAgbHFSWAgAIBByWAgAIHBxUEB2WAgAIARyWAgAIGxxUlgIACAQcERKdAgAAAJYEAAgZCAEc
++lgIACBscVBKdAgALAJYCAAgEHJkCAAYAlgIACAUcHZYCAAgBHJYCAAgbHFQmlgQACBkIARxEHZYC
++AAgBHESWCAAAbnVtYmVyAEkSnQIAEACWCQAIGQcAAAAACAEcRAsdlgQACBkIARxEEh2WDAAIAQcB
++AAAABwIAAABHPABAAA4OAQABAGNhclN5bWJvbAA/A3kAAACIDgACAEFycmF5ADAwMDAxAI8NAAE8
++ABsAAABlcnJvcgCWBwAHAAAAAAgAQJYHAAcAAAAACABAlhUABwIAAAAAaW52YWxpZFByb2dyYW0A
++HJYIAAB1cGxvYWQAUheWFwAAaW52YWxpZFVwbG9hZENhdWdodAAFAR0AAAA=
+--- actionswf-1.orig/tests/.expected/a.swf.x.txt
++++ actionswf-1/tests/.expected/a.swf.x.txt
+@@ -1,4 +1,4 @@
+-SA0AAAAAAABmdW5jdGlvbiBmbgBhAHtyZXR1cm4gMgB9dGhpcwB0aGlzAGdldFZlcnNpb24AKTt0
++WA8AAAAAAABmdW5jdGlvbiBmbgBhAHtyZXR1cm4gMgB9dGhpcwB0aGlzAGdldFZlcnNpb24AKTt0
+ aGlzAHRoaXMAdGhpcwB0aGlzAGEAbmV3IEFycmF5ADEAO3ZhciBiACgtMgAweDIAMgAyADIAMgAy
+ ADIAMgAyADIAPTIAPTIAPTIAPTIAPDIAPjIAPj4yACYyAHwyADIAMwAAdmFyIGMAMS4yAHZhciBk
+ AGEAMAAAdmFyIGUAJ3EAAGYAMgB2YXIgZwBkZWxldGUgZwBkZWxldGUgdGhpcwBmAGgAZnVuY3Rp
+@@ -50,144 +50,183 @@ IE9iamVjdAApO2EAdmFsdWUAMgBhdHRhY2hNb3Zp
+ MQBhAGZ1bmN0aW9uIGdvdG9zACl7aWYoYQB7aWYoYgB7wqfCp2dvdG8AYWRkcjAwMDEAO31hZGRy
+ MDAwMjpyZXR1cm4gMgB9ZWxzZSBpZihiAHthZGRyMDAwMTpyZXR1cm4gMQB9wqfCp2dvdG8AYWRk
+ cjAwMDIAO31hACkAYgAxAGEAYgApAGMAMQBhAGIAKQBjAGEAYgBjACkAZABhAGV2YWwAIgAAADAA
+-AGEAMQBkb3thAGEAMQB0cmFjZQBhADt9d2hpbGUoYQA1ADthADEAZG8gYQBhADEAd2hpbGUoYQA1
+-ADt0cmFjZQBhADthADEAZG97dHJhY2UAYQA7aWYoYQAyAHthAGEAMgBjb250aW51ZTt9YQBhADEA
+-fXdoaWxlKGEANgA7YQAxAGRve2lmKGEAMgBicmVhazthAGEAMQB9d2hpbGUoYQA2ADt0cmFjZQBh
+-ADthAGIAYwAuZGQAKTthAGIAYwAuZABlAGYAO2EAYgBjAC5kAGUALmYAZwA7YQBiAGMALmQAKQB4
+-ADEAYgBhAGIAYwAuZAApAGIAYQBiAGMALmRkAGUALmYAZwAAYgAxAGEAYgBjAC5kACkAYgAtYQBi
+-AGMALmQAKQBiAGEAYgBjAC5kACkAeABiAGEAYgBjAC5kAGUAZgBnAAAAYQBiAGMAAHgAZAApO2EA
+-YgBjAAB4AHkAZABlAGYAO2EAYgBjAAB4ADEAAGQAKTthAGIAYwAAeABkAGUAAHkAZgBnADthAGIA
+-YwAAeABkACkAZQAxAGIAYQBiAGMAAHgAZAApAAAAAAAAAAAAAAAAAAAAAAAAlBsAADAwA/MKAAAA
+-AAAAAA0AAAAAAAAAAAAAAAAAAAA+AAAABwAAAAIAAAD/////CAgHRxAQAfEkAAAAAAAAAO7u7v4a
+-AAAAAAAAAB8AAAAAAAAAAAAAAAAAAAC7u7v7TwAAADEAAAAAAAAANgAAAAAAAAA7AAAAAAAAAAAA
+-AAAAAAAAu7u7+xwAAABAAAAAAAAAAP////8dAAAARQAAAAAAAABAQAT0SwAAAAAAAAAHAAAAAQAA
+-AP/////u7u7+AAAAAAAAAAA8AAAAWAAAAAAAAACAgAj4BwAAAP7///9HAAAABwAAAAIAAAALAAAA
+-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
+-7u7u/gQEA0Pw8A//AgAAAD4AAAAHAAAAAgAAAP////8EBANDDg4NTZ0AAAAcAAAAMgsAAAAAAAD/
+-////8PAP/wEAAAA+AAAABwAAAAEAAAD/////BAQDQ8zMzPwBAAAAEBAB8QAAAAAAAAAASAsAAAAA
+-AAAcAAAAUQsAAAAAAAD/////7u7u/ggIB0cQEAHxXAsAAAAAAADu7u7+AAAAAAAAAADu7u7+YAsA
+-AAAAAAAAAAAAAAAAALu7u/sHAAAAAQAAAP////8QEAHxZgsAAAAAAADu7u7+ZAsAAAAAAAAAAAAA
+-AAAAALu7u/vu7u7+agsAAAAAAAAAAAAAAAAAALu7u/sHAAAAAQAAAP////8dAAAAbgsAAAAAAAAg
+-IALycAsAAAAAAADu7u7+AAAAAAAAAADu7u7+dAsAAAAAAAAAAAAAAAAAALu7u/v/////HQAAAHYL
+-AAAAAAAAICAC8noLAAAAAAAA7u7u/ngLAAAAAAAAAAAAAAAAAAC7u7v77u7u/n4LAAAAAAAAAAAA
+-AAAAAAC7u7v7/////x0AAACACwAAAAAAACAgAvKCCwAAAAAAAAgAAACICwAAAAAAAP/////u7u7+
+-AAAAAAAAAADu7u7+AAAAAAAAAABQUAX1BwAAAAAAAAD/////AAAAAAAAAAC7u7v7/////x0AAACO
+-CwAAAAAAAAcAAAABAAAA//////DwD/4dAAAAlQsAAAAAAAAcAAAAlwsAAAAAAABHAAAABwAAAAEA
+-AAD/////EBAB8QAAAAAAAAAAmwsAAAAAAAAcAAAAoQsAAAAAAAD/////7u7u/qqqqvocAAAAqwsA
+-AAAAAABwcAf3SAAAAAAAAAAHAAAABQAAAP////8dAAAAsAsAAAAAAAAHAAAAAQAAAP/////w8A/+
+-HQAAALcLAAAAAAAAHAAAALkLAAAAAAAARwAAAAcAAAABAAAA/////6qqqvocAAAAwwsAAAAAAABw
+-cAf3SAAAAAAAAAAHAAAABQAAAP////8QEAHxAAAAAAAAAADICwAAAAAAABwAAADOCwAAAAAAAP//
+-///u7u7+HQAAANELAAAAAAAABwAAAAEAAAD/////8PAP/hAQAfEAAAAAAAAAANgLAAAAAAAAHAAA
+-AN4LAAAAAAAA/////+7u7v6dAAAAHAAAAOQLAAAAAAAAcHAH92cAAAAAAAAABwAAAAIAAAD/////
+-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
+-/////+7u7v4qAAAAAAAAAAAAAAAAAAAAu7u7+/////8=
++AGlmIChhAAA9IDAAIHsgfSBlbHNlIGlmIChhAAA9IDEAIHsgfSBlbHNlIGlmIChhAAA9IDIAIHsg
++fWMAPSBhAAAmICAhYgB0cmFjZQBhAAA9ICJiACAAJiAgYwA7YQBiAGMALmRkACk7YQBiAGMALmQA
++ZQBmADthAGIAYwAuZABlAC5mAGcAO2EAYgBjAC5kACkAeAAxAGIAYQBiAGMALmQAKQBiAGEAYgBj
++AC5kZABlAC5mAGcAAGIAMQBhAGIAYwAuZAApAGIALWEAYgBjAC5kACkAYgBhAGIAYwAuZAApAHgA
++YgBhAGIAYwAuZABlAGYAZwAAAGEAYgBjAAB4AGQAKTthAGIAYwAAeAB5AGQAZQBmADthAGIAYwAA
++eAAxAABkACk7YQBiAGMAAHgAZABlAAB5AGYAZwA7YQBiAGMAAHgAZAApAGUAMQBiAGEAYgBjAAB4
++AGQAKQBhADEAZG97YQBhADEAdHJhY2UAYQA7fXdoaWxlKGEANQA7YQAxAGRvIGEAYQAxAHdoaWxl
++KGEANQA7dHJhY2UAYQA7YQAxAGRve3RyYWNlAGEAO2lmKGEAMgB7YQBhADIAY29udGludWU7fWEA
++YQAxAH13aGlsZShhADYAO2EAMQBkb3tpZihhADIAYnJlYWs7YQBhADEAfXdoaWxlKGEANgA7dHJh
++Y2UAYQA7YQBhZGRFdmVudExpc3RlbmVyACJiAAAgZnVuY3Rpb24AYwAge30AOy8vaW5saW5lIGZ1
++bmN0aW9ueAA9IGEAACAgICAgICAgICBCAHgAPSBhAGIAMAAAACAgICAgICAgICBjAEQAeAA9IGEA
++KSAAICAgICAgICAgIEIAeAA9IGEAYgBjAC5kACkgACAgICAgICAgICBCAHgAPSAiYQAgACAgICAg
++ICAgICBTdHJpbmcAeAA9IChhACAAICAgICAgICAgIEIAeAA9IChhAAAgICAgICAgICAgQgAgAD0g
++ZmFsc2UAeAA9IGEAACAgICAgICAgICBCAAAmICBjAAAgICAgICAgICAgRABpZihhAAAgICAgICAg
++ICAgQgAAfCBjAHt9eAA9IGEAACAgICAgICAgICBCAAAgYwAAIGQAdHJhY2UAYQAAICAgICAgICAg
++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
++ABwAAACMCgAAAAAAAEcAAAAIAAAAjwoAAAAAAABHAAAAHAAAAJIKAAAAAAAA/////+7u7v4ICAdH
++EBAB8ZUKAAAAAAAABgAAAP///3///////////wYAAAD////////////////u7u7+AAAAAAAAAAA8
++AAAApAoAAAAAAABAQAT0qgoAAAAAAADu7u7+AAAAAAAAAABPAAAAswoAAAAAAAC1CgAAAAAAAAAA
++AAAAAAAAu7u7+wcAAAACAAAA/////xAQAfG9CgAAAAAAABwAAADkCgAAAAAAAP////8HAAAAAQAA
++AP////8IAAAA1goAAAAAAAD/////CAAAAMoKAAAAAAAA/////+7u7v4AAAAAAAAAADAwA/PvCgAA
++AAAAAAAAAAAAAAAAnQAAABwAAAD6CgAAAAAAAP////+dAAAAHAAAAAALAAAAAAAA/////xAQAfEA
++AAAAAAAAAAMLAAAAAAAAHAAAAAwLAAAAAAAA/////+7u7v4EBAND8PAP/wIAAAA+AAAABwAAAAIA
++AAD/////BAQDQw4ODU2dAAAAHAAAADILAAAAAAAA//////DwD/8BAAAAPgAAAAcAAAABAAAA////
++/wQEA0PMzMz8AQAAABAQAfEAAAAAAAAAAEgLAAAAAAAAHAAAAFELAAAAAAAA/////+7u7v4ICAdH
++EBAB8VwLAAAAAAAA7u7u/gAAAAAAAAAA7u7u/mALAAAAAAAAAAAAAAAAAAC7u7v7BwAAAAEAAAD/
++////EBAB8WYLAAAAAAAA7u7u/mQLAAAAAAAAAAAAAAAAAAC7u7v77u7u/moLAAAAAAAAAAAAAAAA
++AAC7u7v7BwAAAAEAAAD/////HQAAAG4LAAAAAAAAICAC8nALAAAAAAAA7u7u/gAAAAAAAAAA7u7u
++/nQLAAAAAAAAAAAAAAAAAAC7u7v7/////x0AAAB2CwAAAAAAACAgAvJ6CwAAAAAAAO7u7v54CwAA
++AAAAAAAAAAAAAAAAu7u7++7u7v5+CwAAAAAAAAAAAAAAAAAAu7u7+/////8dAAAAgAsAAAAAAAAg
++IALyggsAAAAAAAAIAAAAiAsAAAAAAAD/////7u7u/gAAAAAAAAAA7u7u/gAAAAAAAAAAUFAF9QcA
++AAAAAAAA/////wAAAAAAAAAAu7u7+/////+dAAAAHAAAAJILAAAAAAAAcHAH90kAAAAAAAAABwAA
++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
++/x0AAABlDQAAAAAAAAcAAAABAAAA//////DwD/6dAAAAHAAAAG8NAAAAAAAAcHAH92cAAAAAAAAA
++BwAAAAIAAAD/////kJAJ+QQEA0MdAAAAeQ0AAAAAAAAcAAAAew0AAAAAAABHAAAABwAAAAEAAAD/
++////qqqq+hwAAACGDQAAAAAAAHBwB/dIAAAAAAAAAAcAAAAGAAAA/////xAQAfEAAAAAAAAAAIsN
++AAAAAAAAHAAAAJENAAAAAAAA/////+7u7v4QEAHxlg0AAAAAAAAwMAPztA0AAAAAAAC1DQAAAAAA
++AAAAAAAAAAAACAgHR/////8IAAAAqA0AAAAAAAD/////7u7u/pQNAAAAAAAAAAAAAAAAAAC7u7v7
++HQAAAM0NAAAAAAAAHAAAANENAAAAAAAAVAAAABwAAADeDQAAAAAAAP////8dAAAA4A0AAAAAAABO
++AAAA5A0AAAAAAADmDQAAAAAAAAAAAAAAAAAAUFAF9QcAAAAAAAAA/////wAAAAAAAAAAu7u7+1QA
++AABOAAAA9g0AAAAAAAD4DQAAAAAAAAAAAAAAAAAAu7u7+/////8dAAAA+g0AAAAAAAAgIALy/g0A
++AAAAAADu7u7+AAAAAAAAAABUAAAAHAAAAA0OAAAAAAAA/////x0AAAAPDgAAAAAAAKCgCv8aDgAA
++AAAAAO7u7v4AAAAAAAAAACAgAvIVDgAAAAAAABwAAAAXDgAAAAAAAP/////u7u7+Ew4AAAAAAAAA
++AAAAAAAAALu7u/tUAAAAHAAAACkOAAAAAAAA/////x0AAAArDgAAAAAAAAgAAAAwDgAAAAAAAFQA
++AAAcAAAAPg4AAAAAAAD/////HQAAAEUOAAAAAAAAgIAI+BwAAABKDgAAAAAAAP////9UAAAAHAAA
++AFgOAAAAAAAA/////x0AAABaDgAAAAAAAICACPgcAAAAXw4AAAAAAABUAAAAHAAAAGwOAAAAAAAA
++/////3BwB/dJAAAAAAAAABwAAAByDgAAAAAAAP////8dAAAAeA4AAAAAAAAcAAAAfA4AAAAAAABU
++AAAAHAAAAIkOAAAAAAAAEAAAAICACPgcAAAAjw4AAAAAAABUAAAAHAAAAJwOAAAAAAAA////////
++//+dAAAAHAAAAKEOAAAAAAAAVAAAABwAAACuDgAAAAAAABEAAACAgAj4HAAAALMOAAAAAAAA////
++//////8EBANDHQAAALcOAAAAAAAAHAAAALsOAAAAAAAAVAAAABwAAADIDgAAAAAAANDQDf0cAAAA
++zA4AAAAAAAD/////HAAAANAOAAAAAAAA/////xAQAfEAAAAAAAAAANIOAAAAAAAAHAAAANgOAAAA
++AAAAVAAAABwAAADlDgAAAAAAAP/////u7u7+HQAAAOgOAAAAAAAAICAC8gAAAAAAAAAA7A4AAAAA
++AAAcAAAA8w4AAAAAAAD/////7u7u/v////+dAAAAICAC8gAAAAAAAAAA+A4AAAAAAACAgAj4HAAA
++AAAPAAAAAAAA///////////u7u7+cHAH90kAAAAAAAAACAAAAAcPAAAAAAAA/////x0AAAAPDwAA
++AAAAAICACPgHAAAAAAAAAAsAAAAgIALyAAAAAAAAAAAUDwAAAAAAABwAAAAbDwAAAAAAAP/////u
++7u7+//////////8EBANDHQAAAB0PAAAAAAAAICAC8gAAAAAAAAAAIg8AAAAAAAAcAAAAKQ8AAAAA
++AAD/////7u7u/hIAAAD//////////xgAAAAAAAAAdmFyIGEAMQAyAAAAAAAAAAAAAAAAAAAAKAAA
++ADwAAAAFAAAAAAAAAAcAAAABAAAARwAAAAcAAAACAAAA//////////8sAAAAAAAAAHRyYWNlACdi
++AAB0aGlzAHZhbHVlAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAUAAAABAQAfEAAAAAAAAAAAEAAAAA
++AAAACAAAAAgAAAAAAAAARwAAAE4AAAALAAAAAAAAABAAAAAAAAAAAAAAAAAAAAC7u7v7/////+7u
++7v7/////ZAAAAAAAAABmdW5jdGlvbiBWZWhpY2xlACl7dHJhY2UAJ2EAAHRoaXMAdmFsdWUAfU9i
++amVjdAByZWdpc3RlckNsYXNzACdjYXJTeW1ib2wAAFZlaGljbGUAAAAAAAAAAAAAAAAAAAAAAAAA
++rAAAADAwA/MKAAAAAAAAAAAAAAAAAAAAEBAB8QAAAAAAAAAAFAAAAAAAAAAIAAAAGwAAAAAAAABH
++AAAATgAAAB4AAAAAAAAAIwAAAAAAAAAAAAAAAAAAALu7u/v/////7u7u/ggIB0cQEAHxMQAAAAAA
++AAAcAAAASwAAAAAAAAD/////CAAAAEAAAAAAAAAA/////+7u7v4qAAAAAAAAAAAAAAAAAAAAu7u7
+++/////9oAAAAAAAAAHRyeSB7IGludmFsaWRQcm9ncmFtAHVwbG9hZABuZXcgQXJyYXkAKSwgbmV3
++IEFycmF5ACkpOyB9IGNhdGNoIChlcnJvcgAgeyBpbnZhbGlkVXBsb2FkQ2F1Z2h0AD0gdHJ1ZQAg
++fQAAiAAAAMDADP9BAAAAAAAAABAQAfEWAAAAAAAAAEBABPQuAAAAAAAAAO7u7v4AAAAAAAAAAEBA
++BPQhAAAAAAAAAO7u7v4AAAAAAAAAAO7u7v4HAAAAAAAAAAAAAAAAAAAAu7u7+xISEWEdAAAASgAA
++AAAAAAAcAAAAYAAAAAAAAAD/////FBQTY/////8=
+--- actionswf-1.orig/tests/.expected/a.swf.x32.txt
++++ actionswf-1/tests/.expected/a.swf.x32.txt
+@@ -1,4 +1,4 @@
+-TA0AAGZ1bmN0aW9uIGZuAGEAe3JldHVybiAyAH10aGlzAHRoaXMAZ2V0VmVyc2lvbgApO3RoaXMA
++LA8AAGZ1bmN0aW9uIGZuAGEAe3JldHVybiAyAH10aGlzAHRoaXMAZ2V0VmVyc2lvbgApO3RoaXMA
+ dGhpcwB0aGlzAHRoaXMAYQBuZXcgQXJyYXkAMQA7dmFyIGIAKC0yADB4MgAyADIAMgAyADIAMgAy
+ ADIAMgA9MgA9MgA9MgA9MgA8MgA+MgA+PjIAJjIAfDIAMgAzAAB2YXIgYwAxLjIAdmFyIGQAYQAw
+ AAB2YXIgZQAncQAAZgAyAHZhciBnAGRlbGV0ZSBnAGRlbGV0ZSB0aGlzAGYAaABmdW5jdGlvbgAp
+@@ -49,114 +49,145 @@ NQBmdW5jdGlvbiBuAGEAYgB7dHJhY2UAYQAnIAAA
+ ZWN0ACk7YQB2YWx1ZQAyAGF0dGFjaE1vdmllACdjYXJTeW1ib2wAACdmYXN0Q2FyX21jAAAxAGEA
+ ZnVuY3Rpb24gZ290b3MAKXtpZihhAHtpZihiAHvCp8KnZ290bwBhZGRyMDAwMQA7fWFkZHIwMDAy
+ OnJldHVybiAyAH1lbHNlIGlmKGIAe2FkZHIwMDAxOnJldHVybiAxAH3Cp8KnZ290bwBhZGRyMDAw
+-MgA7fWEAKQBiADEAYQBiACkAYwAxAGEAYgApAGMAYQBiAGMAKQBkAGEAZXZhbAAiAAAAMAAAYQAx
+-AGRve2EAYQAxAHRyYWNlAGEAO313aGlsZShhADUAO2EAMQBkbyBhAGEAMQB3aGlsZShhADUAO3Ry
+-YWNlAGEAO2EAMQBkb3t0cmFjZQBhADtpZihhADIAe2EAYQAyAGNvbnRpbnVlO31hAGEAMQB9d2hp
+-bGUoYQA2ADthADEAZG97aWYoYQAyAGJyZWFrO2EAYQAxAH13aGlsZShhADYAO3RyYWNlAGEAO2EA
+-YgBjAC5kZAApO2EAYgBjAC5kAGUAZgA7YQBiAGMALmQAZQAuZgBnADthAGIAYwAuZAApAHgAMQBi
+-AGEAYgBjAC5kACkAYgBhAGIAYwAuZGQAZQAuZgBnAABiADEAYQBiAGMALmQAKQBiAC1hAGIAYwAu
+-ZAApAGIAYQBiAGMALmQAKQB4AGIAYQBiAGMALmQAZQBmAGcAAABhAGIAYwAAeABkACk7YQBiAGMA
+-AHgAeQBkAGUAZgA7YQBiAGMAAHgAMQAAZAApO2EAYgBjAAB4AGQAZQAAeQBmAGcAO2EAYgBjAAB4
+-AGQAKQBlADEAYgBhAGIAYwAAeABkACkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAxBQAADAwA/MKAAAA
+-DQAAAAAAAAA+AAAABwAAAAIAAAD/////CAgHRxAQAfEkAAAA7u7u/hoAAAAfAAAAAAAAALu7u/tP
+-AAAAMQAAADYAAAA7AAAAAAAAALu7u/scAAAAQAAAAP////8dAAAARQAAAEBABPRLAAAABwAAAAEA
+-AAD/////7u7u/gAAAAA8AAAAWAAAAICACPgHAAAA/v///0cAAAAHAAAAAgAAAAsAAAAHAAAAAgAA
+-AAwAAAAHAAAAAgAAAA0AAAAHAAAAAgAAAD8AAAAHAAAAAgAAAGAAAAAHAAAAAgAAAGEAAAAHAAAA
+-AgAAAGIAAAAHAAAAAgAAAHBwB/dIAAAAAAAAAAcAAAACAAAAcHAH92cAAAAAAAAABwAAAAIAAABw
+-cAf3SQAAAAAAAAAHAAAAAgAAAHBwB/dJAAAAEgAAAAcAAAACAAAAcHAH92cAAAASAAAABwAAAAIA
+-AABwcAf3SAAAABIAAAAHAAAAAgAAAGMAAAAHAAAAAgAAAGQAAAAHAAAAAgAAAGUAAAAHAAAAAgAA
+-ABAAAAAHAAAAAgAAABEAAAAHAAAAAgAAANDQDf0HAAAAAgAAAP////8HAAAAAwAAAP//////////
+-PAAAAJkAAAAGAAAAMzPzPzMzMzP/////PAAAAKMAAABOAAAApQAAAAAAAABQUAX1BwAAAAAAAAD/
+-////AAAAALu7u/v/////PAAAAK4AAAAIAAAAsQAAAP////8dAAAAtAAAAAcAAAACAAAA/////0EA
+-AAC8AAAAOwAAAMUAAAA6AAAAzgAAANMAAAAAAAAAu7u7+x0AAADVAAAAMDAD898AAAAAAAAAQQAA
+-AOYAAAAICAdHPAAAAO0AAAAgIALy7wAAAO7u7v4AAAAA/////50AAAAHAAAAAgAAAHBwB/dJAAAA
+-AAAAAAcAAAACAAAA/////0EAAAAAAQAAPgAAAAcAAAAJAAAA/////wQEA0MODg1NnQAAAAcAAAAC
+-AAAAcHAH90kAAAAAAAAABwAAAAIAAAD/////QQAAAB4BAAAEBANDDg4NTUEAAAAqAQAAzMzM/AIA
+-AACdAAAABwAAAAMAAABwcAf3SQAAAAAAAAAHAAAAAwAAAP////8EBANDBgYFRQcAAAACAAAAcHAH
+-90kAAAAAAAAABwAAAAIAAAD/////QQAAAEcBAADd3d39HQAAAEoBAABQAAAAHQAAAE4BAABRAAAA
+-HQAAAFIBAABgYAb2RwAAAAcAAAACAAAA/////+DgDv6wsAv7PAAAAF8BAAAHAAAAAgAAAP/////A
+-wAz8HQAAAGcBAABQAAAAwMAM/BwAAABjAQAAcHAH90gAAAAAAAAABwAAAAMAAAD/////kJAJ+d3d
+-3f3g4A7+HAAAAIABAAA8AAAAewEAAKCgCvrd3d394OAO/k4AAACZAQAAAAAAAFBQBfUHAAAAAAAA
+-AP////8AAAAAu7u7+08AAACRAQAAAAAAAFBQBfUHAAAAAAAAAP////8AAAAAu7u7+93d3f0GBgVF
+-HAAAAKYBAAD/////kJAJ+aCgCvpBAAAAvwEAAN3d3f3g4A7+sLAL+8DADPzAwAz8HAAAAMcBAAD/
+-////3d3d/R0AAADLAQAAQEAE9NEBAADu7u7+AAAAAE8AAADaAQAA3AEAAAAAAAC7u7v7BwAAAAMA
+-AAD/////TwAAAOABAADiAQAAAAAAALu7u/tAQAT06AEAAAcAAAABAAAA/////+7u7v4AAAAATwAA
+-APEBAADzAQAAAAAAAFBQBfUHAAAAAAAAAP////8AAAAAu7u7+wcAAAAFAAAA/////08AAAD6AQAA
+-/AEAAAAAAAC7u7v7QEAE9AICAADu7u7+AAAAAE8AAAALAgAADQIAAA8CAAAAAAAAu7u7+wcAAAAC
+-AAAA/////08AAAATAgAAFQIAAAAAAAC7u7v7UAAAAE8AAAAZAgAAGwIAAAAAAABQUAX1BwAAAAAA
+-AAD/////AAAAALu7u/tRAAAATwAAACICAAAkAgAAJgIAAAAAAAC7u7v7YGAG9kcAAAAHAAAAAgAA
+-AP////8dAAAAKwIAABwAAAAtAgAAcHAH90kAAAASAAAABwAAAAEAAADQ0A39HAAAADICAAD/////
+-HAAAADQCAAD/////PAAAADoCAAAwMAPzSQIAAAAAAAAQEAHxAAAAAEwCAAAIAAAAUwIAAP/////u
+-7u7+CAgHR08AAABdAgAAZAIAAG4CAAAAAAAAu7u7+zAwA/N8AgAAAAAAABAQAfEAAAAAfwIAAAgA
+-AACGAgAA/////+7u7v4ICAdHEBAB8Y8CAAAHAAAAAQAAAP////8cAAAArwIAAP////9OAAAAngIA
+-AKUCAAAAAAAAu7u7+//////u7u7+AAAAADwAAAC7AgAAMDAD88oCAAAAAAAAEBAB8QAAAADNAgAA
+-CAAAANQCAAD/////7u7u/hAQAfHsAgAA7u7u/t0CAADiAgAAAAAAALu7u/sQEAHx/wIAAO7u7v76
+-AgAAAAAAALu7u/sICAdHTwAAAAgDAAAPAwAAGQMAAAAAAAC7u7v7TgAAACMDAAAqAwAAAAAAALu7
+-u/v/////TwAAADQDAAA7AwAARQMAAAAAAAC7u7v7HAAAAFEDAAD/////TwAAAFgDAABfAwAAaQMA
+-AAAAAAC7u7v7MDAD83cDAAAAAAAAEBAB8QAAAAB6AwAACAAAAIEDAAD/////7u7u/ggIB0cQEAHx
+-igMAAAcAAAABAAAA/////xwAAACqAwAA/////04AAACZAwAAoAMAAAAAAAC7u7v7/////+7u7v4A
+-AAAAPAAAALYDAAAwMAPzxQMAAAAAAAAQEAHxAAAAAMgDAAAIAAAAzwMAAP/////u7u7+EBAB8ecD
+-AADu7u7+2AMAAN0DAAAAAAAAu7u7+xAQAfH6AwAA7u7u/vUDAAAAAAAAu7u7+wgIB0dPAAAAAwQA
+-AAoEAAAUBAAAAAAAALu7u/tOAAAAHgQAACUEAAAAAAAAu7u7+/////9PAAAALwQAADYEAABABAAA
+-AAAAALu7u/scAAAATAQAAP////88AAAAVwQAAEBABPReBAAA7u7u/gAAAAAQEAHxAAAAAGcEAAAG
+-AAAAAADwPwAAACBHAAAACAAAAIgEAABHAAAABgAAAAAA8D8AAAAQRwAAAAgAAACoBAAARwAAAAYA
+-AAAAABA4AAAAAP/////u7u7+EBAB8QAAAAAsBQAABgAAAAAAADgAAAAARwAAAAgAAAC1BQAARwAA
+-AAYAAAAAAOBHAAAAAP/////u7u7+EBAB8QAAAADiBQAABgAAAAAA8EcAAAAARwAAAAgAAAATBgAA
+-RwAAAAYAAAAAAPB/AAAAAEcAAAAIAAAAIAYAAEcAAAAGAAAAAADw/wAAAABHAAAACAAAAD0GAABH
+-AAAABgAAAAAAAAAAAAAARwAAAAgAAABSBgAARwAAAAYAAAAAAACAAAAAAP/////u7u7+EBAB8QAA
+-AABuBgAABgAAAAAACAAAAAAA/////+7u7v4wMAPzfwoAAIEKAACDCgAAAAAAABAQAfEAAAAAhgoA
+-ABwAAACMCgAARwAAAAgAAACPCgAARwAAABwAAACSCgAA/////+7u7v4ICAdHEBAB8ZUKAAAGAAAA
+-////f///////////BgAAAP///////////////+7u7v4AAAAAPAAAAKQKAABAQAT0qgoAAO7u7v4A
+-AAAATwAAALMKAAC1CgAAAAAAALu7u/sHAAAAAgAAAP////8QEAHxvQoAABwAAADkCgAA/////wcA
+-AAABAAAA/////wgAAADWCgAA/////wgAAADKCgAA/////+7u7v4AAAAAMDAD8+8KAAAAAAAAnQAA
+-ABwAAAD6CgAA/////50AAAAcAAAAAAsAAP////8QEAHxAAAAAAMLAAAcAAAADAsAAP/////u7u7+
+-BAQDQ/DwD/8CAAAAPgAAAAcAAAACAAAA/////wQEA0MODg1NnQAAABwAAAAyCwAA//////DwD/8B
+-AAAAPgAAAAcAAAABAAAA/////wQEA0PMzMz8AQAAABAQAfEAAAAASAsAABwAAABRCwAA/////+7u
+-7v4ICAdHEBAB8VwLAADu7u7+AAAAAO7u7v5gCwAAAAAAALu7u/sHAAAAAQAAAP////8QEAHxZgsA
+-AO7u7v5kCwAAAAAAALu7u/vu7u7+agsAAAAAAAC7u7v7BwAAAAEAAAD/////HQAAAG4LAAAgIALy
+-cAsAAO7u7v4AAAAA7u7u/nQLAAAAAAAAu7u7+/////8dAAAAdgsAACAgAvJ6CwAA7u7u/ngLAAAA
+-AAAAu7u7++7u7v5+CwAAAAAAALu7u/v/////HQAAAIALAAAgIALyggsAAAgAAACICwAA/////+7u
+-7v4AAAAA7u7u/gAAAABQUAX1BwAAAAAAAAD/////AAAAALu7u/v/////HQAAAI4LAAAHAAAAAQAA
+-AP/////w8A/+HQAAAJULAAAcAAAAlwsAAEcAAAAHAAAAAQAAAP////8QEAHxAAAAAJsLAAAcAAAA
+-oQsAAP/////u7u7+qqqq+hwAAACrCwAAcHAH90gAAAAAAAAABwAAAAUAAAD/////HQAAALALAAAH
+-AAAAAQAAAP/////w8A/+HQAAALcLAAAcAAAAuQsAAEcAAAAHAAAAAQAAAP////+qqqr6HAAAAMML
+-AABwcAf3SAAAAAAAAAAHAAAABQAAAP////8QEAHxAAAAAMgLAAAcAAAAzgsAAP/////u7u7+HQAA
+-ANELAAAHAAAAAQAAAP/////w8A/+EBAB8QAAAADYCwAAHAAAAN4LAAD/////7u7u/p0AAAAcAAAA
+-5AsAAHBwB/dnAAAAAAAAAAcAAAACAAAA/////x0AAADpCwAAHAAAAOsLAABHAAAABwAAAAIAAAD/
+-////oKAK+gQEA0MdAAAA+QsAABwAAAD7CwAARwAAAAcAAAABAAAA/////6qqqvocAAAABgwAAHBw
+-B/dIAAAAAAAAAAcAAAAGAAAA/////x0AAAALDAAABwAAAAEAAAD/////8PAP/p0AAAAcAAAAFQwA
+-AHBwB/dnAAAAAAAAAAcAAAACAAAA/////5CQCfkEBANDHQAAAB8MAAAcAAAAIQwAAEcAAAAHAAAA
+-AQAAAP////+qqqr6HAAAACwMAABwcAf3SAAAAAAAAAAHAAAABgAAAP////8QEAHxAAAAADEMAAAc
+-AAAANwwAAP/////u7u7+oKAK/0EMAADu7u7+AAAAABAQAfE8DAAAHAAAAD4MAAD/////7u7u/joM
+-AAAAAAAAu7u7+6CgCv9NDAAAHAAAAFEMAAD/////HAAAAE8MAAD/////7u7u/gAAAAAQEAHxSAwA
+-ABwAAABKDAAA/////+7u7v5GDAAAAAAAALu7u/ugoAr/YAwAABwAAABiDAAA/////+7u7v4AAAAA
+-oKAK/1sMAAAcAAAAXQwAAP/////u7u7+AAAAABAQAfFWDAAAHAAAAFgMAAD/////7u7u/lQMAAAA
+-AAAAu7u7+6CgCv9sDAAA7u7u/gAAAAAQEAHxZwwAABwAAABpDAAA/////+7u7v5lDAAAAAAAALu7
+-u/vu7u7+cAwAAAAAAAC7u7v7BwAAAAEAAAD/////HQAAAHQMAACgoAr/fQwAAO7u7v4AAAAAICAC
+-8ngMAAAcAAAAegwAAP/////u7u7+dgwAAAAAAAC7u7v7/////x0AAACBDAAAoKAK/5AMAAAcAAAA
+-kgwAAP/////u7u7+AAAAAKCgCv+KDAAAHAAAAI0MAAD/////7u7u/gAAAAAgIALyhQwAABwAAACH
+-DAAA/////+7u7v6DDAAAAAAAALu7u/v/////HQAAAJUMAAAHAAAAAQAAAEcAAACgoAr/oAwAAO7u
+-7v4AAAAAICAC8psMAAAcAAAAnQwAAP/////u7u7+mQwAAAAAAAC7u7v7/////x0AAACkDAAABwAA
+-AAAAAAALAAAAoKAK/64MAADu7u7+AAAAACAgAvKpDAAAHAAAAKsMAAD/////7u7u/qcMAAAAAAAA
+-u7u7+/////8dAAAAsgwAAKCgCv+7DAAA7u7u/gAAAAAgIALytgwAABwAAAC4DAAA/////+7u7v60
+-DAAAAAAAALu7u/vu7u7+vwwAAAAAAAC7u7v7/////x0AAADBDAAAoKAK/8oMAAAgIALyzgwAABwA
+-AADQDAAA/////+7u7v7MDAAAAAAAALu7u/v/////7u7u/gAAAAAgIALyxQwAABwAAADHDAAA////
+-/+7u7v7DDAAAAAAAALu7u/v/////sLAL/90MAADu7u7+AAAAABAQAfHWDAAAHAAAANgMAAD/////
+-7u7u/tQMAAAAAAAAu7u7++7u7v7bDAAAAAAAALu7u/uwsAv/7AwAABwAAADwDAAA/////xwAAADu
+-DAAA/////+7u7v4AAAAAEBAB8eMMAAAcAAAA5QwAAP/////u7u7+4QwAAAAAAAC7u7v77u7u/ugM
+-AADqDAAAAAAAALu7u/uwsAv//wwAAO7u7v4AAAAAEBAB8fUMAAAcAAAA9wwAAP/////u7u7+8wwA
+-AAAAAAC7u7v77u7u/voMAAAAAAAAUFAF9QcAAAABAAAA/////wAAAAC7u7v7sLAL/xMNAAAcAAAA
+-FQ0AAP/////u7u7+AAAAALCwC/8MDQAAHAAAAA4NAAD/////7u7u/gAAAAAQEAHxBQ0AABwAAAAH
+-DQAA/////+7u7v4DDQAAAAAAALu7u/vu7u7+Cg0AAAAAAAC7u7v77u7u/hENAAAAAAAAu7u7+7Cw
+-C/8hDQAA7u7u/gAAAAAQEAHxGg0AABwAAAAcDQAA/////+7u7v4YDQAAAAAAALu7u/vu7u7+Hw0A
+-AAAAAAC7u7v77u7u/iUNAAAAAAAAu7u7+wcAAAABAAAA/////x0AAAApDQAAsLAL/zQNAADu7u7+
+-AAAAACAgAvItDQAAHAAAAC8NAAD/////7u7u/isNAAAAAAAAu7u7++7u7v4yDQAAAAAAALu7u/v/
+-/////////zQAAAB2YXIgYQAxADIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+-AAAAAAAAJAAAADwAAAAFAAAABwAAAAEAAABHAAAABwAAAAIAAAD//////////zQAAAB0cmFjZQAn
+-YgAAdGhpcwB2YWx1ZQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOAAAABAQAfEAAAAA
+-AQAAAAgAAAAIAAAARwAAAE4AAAALAAAAEAAAAAAAAAC7u7v7/////+7u7v7/////gAAAAGZ1bmN0
+-aW9uIFZlaGljbGUAKXt0cmFjZQAnYQAAdGhpcwB2YWx1ZQB9T2JqZWN0AHJlZ2lzdGVyQ2xhc3MA
+-J2NhclN5bWJvbAAAVmVoaWNsZQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+-AAAAAAAAAAAAeAAAADAwA/MKAAAAAAAAABAQAfEAAAAAFAAAAAgAAAAbAAAARwAAAE4AAAAeAAAA
+-IwAAAAAAAAC7u7v7/////+7u7v4ICAdHEBAB8TEAAAAcAAAASwAAAP////8IAAAAQAAAAP/////u
+-7u7+KgAAAAAAAAC7u7v7/////w==
++MgA7fWEAKQBiADEAYQBiACkAYwAxAGEAYgApAGMAYQBiAGMAKQBkAGEAZXZhbAAiAAAAMAAAaWYg
++KGEAAD0gMAAgeyB9IGVsc2UgaWYgKGEAAD0gMQAgeyB9IGVsc2UgaWYgKGEAAD0gMgAgeyB9YwA9
++IGEAACYgICFiAHRyYWNlAGEAAD0gImIAIAAmICBjADthAGIAYwAuZGQAKTthAGIAYwAuZABlAGYA
++O2EAYgBjAC5kAGUALmYAZwA7YQBiAGMALmQAKQB4ADEAYgBhAGIAYwAuZAApAGIAYQBiAGMALmRk
++AGUALmYAZwAAYgAxAGEAYgBjAC5kACkAYgAtYQBiAGMALmQAKQBiAGEAYgBjAC5kACkAeABiAGEA
++YgBjAC5kAGUAZgBnAAAAYQBiAGMAAHgAZAApO2EAYgBjAAB4AHkAZABlAGYAO2EAYgBjAAB4ADEA
++AGQAKTthAGIAYwAAeABkAGUAAHkAZgBnADthAGIAYwAAeABkACkAZQAxAGIAYQBiAGMAAHgAZAAp
++AGEAMQBkb3thAGEAMQB0cmFjZQBhADt9d2hpbGUoYQA1ADthADEAZG8gYQBhADEAd2hpbGUoYQA1
++ADt0cmFjZQBhADthADEAZG97dHJhY2UAYQA7aWYoYQAyAHthAGEAMgBjb250aW51ZTt9YQBhADEA
++fXdoaWxlKGEANgA7YQAxAGRve2lmKGEAMgBicmVhazthAGEAMQB9d2hpbGUoYQA2ADt0cmFjZQBh
++ADthAGFkZEV2ZW50TGlzdGVuZXIAImIAACBmdW5jdGlvbgBjACB7fQA7Ly9pbmxpbmUgZnVuY3Rp
++b254AD0gYQAAICAgICAgICAgIEIAeAA9IGEAYgAwAAAAICAgICAgICAgIGMARAB4AD0gYQApIAAg
++ICAgICAgICAgQgB4AD0gYQBiAGMALmQAKSAAICAgICAgICAgIEIAeAA9ICJhACAAICAgICAgICAg
++IFN0cmluZwB4AD0gKGEAIAAgICAgICAgICAgQgB4AD0gKGEAACAgICAgICAgICBCACAAPSBmYWxz
++ZQB4AD0gYQAAICAgICAgICAgIEIAACYgIGMAACAgICAgICAgICBEAGlmKGEAACAgICAgICAgICBC
++AAB8IGMAe314AD0gYQAAICAgICAgICAgIEIAACBjAAAgZAB0cmFjZQBhAAAgICAgICAgICAgQgA7
++eAA9IHR5cGVvZgBhAGlmKHR5cGVvZgAoYQAgAD0gIm51bWJlcgAAeAA9IC10eXBlb2YAYQB4AD0g
++IXR5cGVvZgBhAAAAHBkAADAwA/MKAAAADQAAAAAAAAA+AAAABwAAAAIAAAD/////CAgHRxAQAfEk
++AAAA7u7u/hoAAAAfAAAAAAAAALu7u/tPAAAAMQAAADYAAAA7AAAAAAAAALu7u/scAAAAQAAAAP//
++//8dAAAARQAAAEBABPRLAAAABwAAAAEAAAD/////7u7u/gAAAAA8AAAAWAAAAICACPgHAAAA/v//
++/0cAAAAHAAAAAgAAAAsAAAAHAAAAAgAAAAwAAAAHAAAAAgAAAA0AAAAHAAAAAgAAAD8AAAAHAAAA
++AgAAAGAAAAAHAAAAAgAAAGEAAAAHAAAAAgAAAGIAAAAHAAAAAgAAAHBwB/dIAAAAAAAAAAcAAAAC
++AAAAcHAH92cAAAAAAAAABwAAAAIAAABwcAf3SQAAAAAAAAAHAAAAAgAAAHBwB/dJAAAAEgAAAAcA
++AAACAAAAcHAH92cAAAASAAAABwAAAAIAAABwcAf3SAAAABIAAAAHAAAAAgAAAGMAAAAHAAAAAgAA
++AGQAAAAHAAAAAgAAAGUAAAAHAAAAAgAAABAAAACAgAj4BwAAAAIAAAD/////EQAAAICACPgHAAAA
++AgAAAP/////Q0A39BwAAAAIAAAD/////BwAAAAMAAAD//////////zwAAACZAAAABgAAADMz8z8z
++MzMz/////zwAAACjAAAATgAAAKUAAAAAAAAAUFAF9QcAAAAAAAAA/////wAAAAC7u7v7/////zwA
++AACuAAAACAAAALEAAAD/////HQAAALQAAAAHAAAAAgAAAP////9BAAAAvAAAADsAAADFAAAAOgAA
++AM4AAADTAAAAAAAAALu7u/sdAAAA1QAAADAwA/PfAAAAAAAAAEEAAADmAAAACAgHRzwAAADtAAAA
++ICAC8u8AAADu7u7+AAAAAP////+dAAAABwAAAAIAAABwcAf3SQAAAAAAAAAHAAAAAgAAAP////9B
++AAAAAAEAAD4AAAAHAAAACQAAAP////8EBANDDg4NTZ0AAAAHAAAAAgAAAHBwB/dJAAAAAAAAAAcA
++AAACAAAA/////0EAAAAeAQAABAQDQw4ODU1BAAAAKgEAAMzMzPwCAAAAnQAAAAcAAAADAAAAcHAH
++90kAAAAAAAAABwAAAAMAAAD/////BAQDQwYGBUUHAAAAAgAAAHBwB/dJAAAAAAAAAAcAAAACAAAA
++/////0EAAABHAQAA3d3d/R0AAABKAQAAUAAAAB0AAABOAQAAUQAAAB0AAABSAQAAYGAG9kcAAAAH
++AAAAAgAAAP/////g4A7+sLAL+zwAAABfAQAABwAAAAIAAAD/////wMAM/B0AAABnAQAAUAAAAMDA
++DPwcAAAAYwEAAHBwB/dIAAAAAAAAAAcAAAADAAAA/////5CQCfnd3d394OAO/hwAAACAAQAAPAAA
++AHsBAACgoAr63d3d/eDgDv5OAAAAmQEAAAAAAABQUAX1BwAAAAAAAAD/////AAAAALu7u/tPAAAA
++kQEAAAAAAABQUAX1BwAAAAAAAAD/////AAAAALu7u/vd3d39BgYFRRwAAACmAQAA/////5CQCfmg
++oAr6QQAAAL8BAADd3d394OAO/rCwC/vAwAz8wMAM/BwAAADHAQAA/////93d3f0dAAAAywEAAEBA
++BPTRAQAA7u7u/gAAAABPAAAA2gEAANwBAAAAAAAAu7u7+wcAAAADAAAA/////08AAADgAQAA4gEA
++AAAAAAC7u7v7QEAE9OgBAAAHAAAAAQAAAP/////u7u7+AAAAAE8AAADxAQAA8wEAAAAAAABQUAX1
++BwAAAAAAAAD/////AAAAALu7u/sHAAAABQAAAP////9PAAAA+gEAAPwBAAAAAAAAu7u7+0BABPQC
++AgAA7u7u/gAAAABPAAAACwIAAA0CAAAPAgAAAAAAALu7u/sHAAAAAgAAAP////9PAAAAEwIAABUC
++AAAAAAAAu7u7+1AAAABPAAAAGQIAABsCAAAAAAAAUFAF9QcAAAAAAAAA/////wAAAAC7u7v7UQAA
++AE8AAAAiAgAAJAIAACYCAAAAAAAAu7u7+2BgBvZHAAAABwAAAAIAAAD/////HQAAACsCAAAcAAAA
++LQIAAHBwB/dJAAAAEgAAAAcAAAABAAAA0NAN/RwAAAAyAgAA/////xwAAAA0AgAA/////zwAAAA6
++AgAAMDAD80kCAAAAAAAAEBAB8QAAAABMAgAACAAAAFMCAAD/////7u7u/ggIB0dPAAAAXQIAAGQC
++AABuAgAAAAAAALu7u/swMAPzfAIAAAAAAAAQEAHxAAAAAH8CAAAIAAAAhgIAAP/////u7u7+CAgH
++RxAQAfGPAgAABwAAAAEAAAD/////HAAAAK8CAAD/////TgAAAJ4CAAClAgAAAAAAALu7u/v/////
++7u7u/gAAAAA8AAAAuwIAADAwA/PKAgAAAAAAABAQAfEAAAAAzQIAAAgAAADUAgAA/////+7u7v4Q
++EAHx7AIAAO7u7v7dAgAA4gIAAAAAAAC7u7v7EBAB8f8CAADu7u7++gIAAAAAAAC7u7v7CAgHR08A
++AAAIAwAADwMAABkDAAAAAAAAu7u7+04AAAAjAwAAKgMAAAAAAAC7u7v7/////08AAAA0AwAAOwMA
++AEUDAAAAAAAAu7u7+xwAAABRAwAA/////08AAABYAwAAXwMAAGkDAAAAAAAAu7u7+zAwA/N3AwAA
++AAAAABAQAfEAAAAAegMAAAgAAACBAwAA/////+7u7v4ICAdHEBAB8YoDAAAHAAAAAQAAAP////8c
++AAAAqgMAAP////9OAAAAmQMAAKADAAAAAAAAu7u7+//////u7u7+AAAAADwAAAC2AwAAMDAD88UD
++AAAAAAAAEBAB8QAAAADIAwAACAAAAM8DAAD/////7u7u/hAQAfHnAwAA7u7u/tgDAADdAwAAAAAA
++ALu7u/sQEAHx+gMAAO7u7v71AwAAAAAAALu7u/sICAdHTwAAAAMEAAAKBAAAFAQAAAAAAAC7u7v7
++TgAAAB4EAAAlBAAAAAAAALu7u/v/////TwAAAC8EAAA2BAAAQAQAAAAAAAC7u7v7HAAAAEwEAAD/
++////PAAAAFcEAABAQAT0XgQAAO7u7v4AAAAAEBAB8QAAAABnBAAABgAAAAAA8D8AAAAgRwAAAAgA
++AACIBAAARwAAAAYAAAAAAPA/AAAAEEcAAAAIAAAAqAQAAEcAAAAGAAAAAAAQOAAAAAD/////7u7u
++/hAQAfEAAAAALAUAAAYAAAAAAAA4AAAAAEcAAAAIAAAAtQUAAEcAAAAGAAAAAADgRwAAAAD/////
++7u7u/hAQAfEAAAAA4gUAAAYAAAAAAPBHAAAAAEcAAAAIAAAAEwYAAEcAAAAGAAAAAADwfwAAAABH
++AAAACAAAACAGAABHAAAABgAAAAAA8P8AAAAARwAAAAgAAAA9BgAARwAAAAYAAAAAAAAAAAAAAEcA
++AAAIAAAAUgYAAEcAAAAGAAAAAAAAgAAAAAD/////7u7u/hAQAfEAAAAAbgYAAAYAAAAAAAgAAAAA
++AP/////u7u7+MDAD838KAACBCgAAgwoAAAAAAAAQEAHxAAAAAIYKAAAcAAAAjAoAAEcAAAAIAAAA
++jwoAAEcAAAAcAAAAkgoAAP/////u7u7+CAgHRxAQAfGVCgAABgAAAP///3///////////wYAAAD/
++///////////////u7u7+AAAAADwAAACkCgAAQEAE9KoKAADu7u7+AAAAAE8AAACzCgAAtQoAAAAA
++AAC7u7v7BwAAAAIAAAD/////EBAB8b0KAAAcAAAA5AoAAP////8HAAAAAQAAAP////8IAAAA1goA
++AP////8IAAAAygoAAP/////u7u7+AAAAADAwA/PvCgAAAAAAAJ0AAAAcAAAA+goAAP////+dAAAA
++HAAAAAALAAD/////EBAB8QAAAAADCwAAHAAAAAwLAAD/////7u7u/gQEA0Pw8A//AgAAAD4AAAAH
++AAAAAgAAAP////8EBANDDg4NTZ0AAAAcAAAAMgsAAP/////w8A//AQAAAD4AAAAHAAAAAQAAAP//
++//8EBANDzMzM/AEAAAAQEAHxAAAAAEgLAAAcAAAAUQsAAP/////u7u7+CAgHRxAQAfFcCwAA7u7u
++/gAAAADu7u7+YAsAAAAAAAC7u7v7BwAAAAEAAAD/////EBAB8WYLAADu7u7+ZAsAAAAAAAC7u7v7
++7u7u/moLAAAAAAAAu7u7+wcAAAABAAAA/////x0AAABuCwAAICAC8nALAADu7u7+AAAAAO7u7v50
++CwAAAAAAALu7u/v/////HQAAAHYLAAAgIALyegsAAO7u7v54CwAAAAAAALu7u/vu7u7+fgsAAAAA
++AAC7u7v7/////x0AAACACwAAICAC8oILAAAIAAAAiAsAAP/////u7u7+AAAAAO7u7v4AAAAAUFAF
++9QcAAAAAAAAA/////wAAAAC7u7v7/////50AAAAcAAAAkgsAAHBwB/dJAAAAAAAAAAcAAAAAAAAA
++/////wQEA0MODg1NnQAAABwAAACnCwAAcHAH90kAAAAAAAAABwAAAAEAAAD/////BAQDQw4ODU2d
++AAAAHAAAALwLAABwcAf3SQAAAAAAAAAHAAAAAgAAAP////8EBANDzMzM/AIAAAAdAAAAxwsAABwA
++AADLCwAAEAAAAICACPgcAAAA0gsAABIAAAD//////////xAQAfEAAAAA1AsAABwAAADaCwAAcHAH
++90kAAAAAAAAACAAAAOALAAAQAAAAgIAI+BwAAADnCwAA///////////u7u7+oKAK//ELAADu7u7+
++AAAAABAQAfHsCwAAHAAAAO4LAAD/////7u7u/uoLAAAAAAAAu7u7+6CgCv/9CwAAHAAAAAEMAAD/
++////HAAAAP8LAAD/////7u7u/gAAAAAQEAHx+AsAABwAAAD6CwAA/////+7u7v72CwAAAAAAALu7
++u/ugoAr/EAwAABwAAAASDAAA/////+7u7v4AAAAAoKAK/wsMAAAcAAAADQwAAP/////u7u7+AAAA
++ABAQAfEGDAAAHAAAAAgMAAD/////7u7u/gQMAAAAAAAAu7u7+6CgCv8cDAAA7u7u/gAAAAAQEAHx
++FwwAABwAAAAZDAAA/////+7u7v4VDAAAAAAAALu7u/vu7u7+IAwAAAAAAAC7u7v7BwAAAAEAAAD/
++////HQAAACQMAACgoAr/LQwAAO7u7v4AAAAAICAC8igMAAAcAAAAKgwAAP/////u7u7+JgwAAAAA
++AAC7u7v7/////x0AAAAxDAAAoKAK/0AMAAAcAAAAQgwAAP/////u7u7+AAAAAKCgCv86DAAAHAAA
++AD0MAAD/////7u7u/gAAAAAgIALyNQwAABwAAAA3DAAA/////+7u7v4zDAAAAAAAALu7u/v/////
++HQAAAEUMAAAHAAAAAQAAAEcAAACgoAr/UAwAAO7u7v4AAAAAICAC8ksMAAAcAAAATQwAAP/////u
++7u7+SQwAAAAAAAC7u7v7/////x0AAABUDAAAgIAI+AcAAAAAAAAACwAAAKCgCv9eDAAA7u7u/gAA
++AAAgIALyWQwAABwAAABbDAAA/////+7u7v5XDAAAAAAAALu7u/v//////////x0AAABiDAAAoKAK
++/2sMAADu7u7+AAAAACAgAvJmDAAAHAAAAGgMAAD/////7u7u/mQMAAAAAAAAu7u7++7u7v5vDAAA
++AAAAALu7u/v/////HQAAAHEMAACgoAr/egwAACAgAvJ+DAAAHAAAAIAMAAD/////7u7u/nwMAAAA
++AAAAu7u7+//////u7u7+AAAAACAgAvJ1DAAAHAAAAHcMAAD/////7u7u/nMMAAAAAAAAu7u7+///
++//+wsAv/jQwAAO7u7v4AAAAAEBAB8YYMAAAcAAAAiAwAAP/////u7u7+hAwAAAAAAAC7u7v77u7u
++/osMAAAAAAAAu7u7+7CwC/+cDAAAHAAAAKAMAAD/////HAAAAJ4MAAD/////7u7u/gAAAAAQEAHx
++kwwAABwAAACVDAAA/////+7u7v6RDAAAAAAAALu7u/vu7u7+mAwAAJoMAAAAAAAAu7u7+7CwC/+v
++DAAA7u7u/gAAAAAQEAHxpQwAABwAAACnDAAA/////+7u7v6jDAAAAAAAALu7u/vu7u7+qgwAAAAA
++AABQUAX1BwAAAAEAAAD/////AAAAALu7u/uwsAv/wwwAABwAAADFDAAA/////+7u7v4AAAAAsLAL
++/7wMAAAcAAAAvgwAAP/////u7u7+AAAAABAQAfG1DAAAHAAAALcMAAD/////7u7u/rMMAAAAAAAA
++u7u7++7u7v66DAAAAAAAALu7u/vu7u7+wQwAAAAAAAC7u7v7sLAL/9EMAADu7u7+AAAAABAQAfHK
++DAAAHAAAAMwMAAD/////7u7u/sgMAAAAAAAAu7u7++7u7v7PDAAAAAAAALu7u/vu7u7+1QwAAAAA
++AAC7u7v7BwAAAAEAAAD/////HQAAANkMAACwsAv/5AwAAO7u7v4AAAAAICAC8t0MAAAcAAAA3wwA
++AP/////u7u7+2wwAAAAAAAC7u7v77u7u/uIMAAAAAAAAu7u7+/////8dAAAA6AwAAAcAAAABAAAA
++//////DwD/4dAAAA7wwAABwAAADxDAAARwAAAAcAAAABAAAA/////xAQAfEAAAAA9QwAABwAAAD7
++DAAA/////+7u7v6qqqr6HAAAAAUNAABwcAf3SAAAAAAAAAAHAAAABQAAAP////8dAAAACg0AAAcA
++AAABAAAA//////DwD/4dAAAAEQ0AABwAAAATDQAARwAAAAcAAAABAAAA/////6qqqvocAAAAHQ0A
++AHBwB/dIAAAAAAAAAAcAAAAFAAAA/////xAQAfEAAAAAIg0AABwAAAAoDQAA/////+7u7v4dAAAA
++Kw0AAAcAAAABAAAA//////DwD/4QEAHxAAAAADINAAAcAAAAOA0AAP/////u7u7+nQAAABwAAAA+
++DQAAcHAH92cAAAAAAAAABwAAAAIAAAD/////HQAAAEMNAAAcAAAARQ0AAEcAAAAHAAAAAgAAAP//
++//+goAr6BAQDQx0AAABTDQAAHAAAAFUNAABHAAAABwAAAAEAAAD/////qqqq+hwAAABgDQAAcHAH
++90gAAAAAAAAABwAAAAYAAAD/////HQAAAGUNAAAHAAAAAQAAAP/////w8A/+nQAAABwAAABvDQAA
++cHAH92cAAAAAAAAABwAAAAIAAAD/////kJAJ+QQEA0MdAAAAeQ0AABwAAAB7DQAARwAAAAcAAAAB
++AAAA/////6qqqvocAAAAhg0AAHBwB/dIAAAAAAAAAAcAAAAGAAAA/////xAQAfEAAAAAiw0AABwA
++AACRDQAA/////+7u7v4QEAHxlg0AADAwA/O0DQAAtQ0AAAAAAAAICAdH/////wgAAACoDQAA////
++/+7u7v6UDQAAAAAAALu7u/sdAAAAzQ0AABwAAADRDQAAVAAAABwAAADeDQAA/////x0AAADgDQAA
++TgAAAOQNAADmDQAAAAAAAFBQBfUHAAAAAAAAAP////8AAAAAu7u7+1QAAABOAAAA9g0AAPgNAAAA
++AAAAu7u7+/////8dAAAA+g0AACAgAvL+DQAA7u7u/gAAAABUAAAAHAAAAA0OAAD/////HQAAAA8O
++AACgoAr/Gg4AAO7u7v4AAAAAICAC8hUOAAAcAAAAFw4AAP/////u7u7+Ew4AAAAAAAC7u7v7VAAA
++ABwAAAApDgAA/////x0AAAArDgAACAAAADAOAABUAAAAHAAAAD4OAAD/////HQAAAEUOAACAgAj4
++HAAAAEoOAAD/////VAAAABwAAABYDgAA/////x0AAABaDgAAgIAI+BwAAABfDgAAVAAAABwAAABs
++DgAA/////3BwB/dJAAAAAAAAABwAAAByDgAA/////x0AAAB4DgAAHAAAAHwOAABUAAAAHAAAAIkO
++AAAQAAAAgIAI+BwAAACPDgAAVAAAABwAAACcDgAA//////////+dAAAAHAAAAKEOAABUAAAAHAAA
++AK4OAAARAAAAgIAI+BwAAACzDgAA//////////8EBANDHQAAALcOAAAcAAAAuw4AAFQAAAAcAAAA
++yA4AANDQDf0cAAAAzA4AAP////8cAAAA0A4AAP////8QEAHxAAAAANIOAAAcAAAA2A4AAFQAAAAc
++AAAA5Q4AAP/////u7u7+HQAAAOgOAAAgIALyAAAAAOwOAAAcAAAA8w4AAP/////u7u7+/////50A
++AAAgIALyAAAAAPgOAACAgAj4HAAAAAAPAAD//////////+7u7v5wcAf3SQAAAAAAAAAIAAAABw8A
++AP////8dAAAADw8AAICACPgHAAAAAAAAAAsAAAAgIALyAAAAABQPAAAcAAAAGw8AAP/////u7u7+
++//////////8EBANDHQAAAB0PAAAgIALyAAAAACIPAAAcAAAAKQ8AAP/////u7u7+EgAAAP//////
++////LAAAAHZhciBhADEAMgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJAAAADwA
++AAAFAAAABwAAAAEAAABHAAAABwAAAAIAAAD//////////zQAAAB0cmFjZQAnYgAAdGhpcwB2YWx1
++ZQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOAAAABAQAfEAAAAAAQAAAAgAAAAIAAAA
++RwAAAE4AAAALAAAAEAAAAAAAAAC7u7v7/////+7u7v7/////gAAAAGZ1bmN0aW9uIFZlaGljbGUA
++KXt0cmFjZQAnYQAAdGhpcwB2YWx1ZQB9T2JqZWN0AHJlZ2lzdGVyQ2xhc3MAJ2NhclN5bWJvbAAA
++VmVoaWNsZQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAeAAA
++ADAwA/MKAAAAAAAAABAQAfEAAAAAFAAAAAgAAAAbAAAARwAAAE4AAAAeAAAAIwAAAAAAAAC7u7v7
++/////+7u7v4ICAdHEBAB8TEAAAAcAAAASwAAAP////8IAAAAQAAAAP/////u7u7+KgAAAAAAAAC7
++u7v7/////3AAAAB0cnkgeyBpbnZhbGlkUHJvZ3JhbQB1cGxvYWQAbmV3IEFycmF5ACksIG5ldyBB
++cnJheQApKTsgfSBjYXRjaCAoZXJyb3IAIHsgaW52YWxpZFVwbG9hZENhdWdodAA9IHRydWUAIH0A
++AAAAAAAAAAAAYAAAAMDADP9BAAAAEBAB8RYAAABAQAT0LgAAAO7u7v4AAAAAQEAE9CEAAADu7u7+
++AAAAAO7u7v4HAAAAAAAAALu7u/sSEhFhHQAAAEoAAAAcAAAAYAAAAP////8UFBNj/////w==
+--- actionswf-1.orig/tests/.expected/a.swf.xx.txt
++++ actionswf-1/tests/.expected/a.swf.xx.txt
+@@ -1,26 +1,31 @@
+ HAAAADAAAAABGQAAAAAAAAACAAAAIwAAAAAAAAACAAACAAACAAACAAABRAAAAAAAAAABSgAAAAAA
+-AAABVwAAAAAAAAD0AQAAAAIAAAwCAAABmAAAAAAAAAABogAAAAAAAAACAQABrQAAAAAAAAABsAAA
+-AAAAAAABswAAAAAAAAABuwAAAAAAAAACCQACAAACCAAB1AAAAAAAAAD4AgAAAgEACAMAAADsAAAA
+-AAAAAAIKAFQDAAAA/wAAAAAAAAB0AwAAnAMAAAAdAQAAAAAAAKwDAAAAKQEAAAAAAADEAwAA6AMA
+-AOwDAAAQBAAAAEYBAAAAAAAAIAQAAAIIAAIIAAIIAAFeAQAAAAAAAIQEAAACCwCUBAAAAgsAvAQA
+-AMQEAAACAQDUBAAAAHoBAAAAAAAA6AQAAAIBABwFAAACAQBQBQAAZAUAAAC+AQAAAAAAAHwFAAAB
+-xgEAAAAAAACcBQAAoAUAAAIBAAHQAQAAAAAAAAIBAAIDAAIBAAIEAAICAAIBAAIEAAIBAAIFAAIN
+-AAIBAAIFAAIGAAIBAAIDAAIBAAIEAAIBAAIFAAIGAAIBAAIDALAHAAACBwDABwAAADMCAAAAAAAA
+-0AcAAAE5AgAAAAAAAPAHAAACDgAcCAAAAg4AAWMCAAAAAAAAAW0CAAAAAAAAWAgAAAIQAIQIAAAC
+-DgACDwABjgIAAAAAAAABugIAAAAAAAD8CAAAAhIAAgAAAeECAAAAAAAAAesCAAAAAAAAAgAAAhAA
+-eAkAAAISAAIPAAITAAIOAAIPAAISAAIPAAIUAAIOAAISAAIPAAFoAwAAAAAAADgKAAACFQBkCgAA
+-AhIAAg8AAhEAAbUDAAAAAAAA3AoAAAIWAAIAAAITAAIUAAIAAAIVAFgLAAACFgACDwACEwACEgAC
+-DwACFgACDwACFAACEgAAVgQAAAAAAAACFgABhwQAAAAAAAACFwACFwACFwACFwACFwACFwCkDQAA
+-AgEAAhcAAgMA8A0AAAILAAIBAAINAAIBAAC0CgAAAAAAAAIBAADVCgAAAAAAAADJCgAAAAAAAAC8
+-CgAAAAAAAOAOAAACAQD0DgAAAgMACA8AADQPAABQDwAAAgMAaA8AAIQPAAC4DwAAAgEAAgMAAgEA
+-AgMAAgQAAgEAAgMAAgQAAgEAAgMAAgQAAgUAAgEAAgwAAIELAAAAAAAAAgEARBEAAAIBAAIBAAIB
+-AAIBALwRAAACAQDYEQAAAgEAAgEAAgEAKBIAAAIBAAIBAGwSAAACAQACAQC8EgAAAgEAAgEA7BIA
+-AAIBAAIBAAIBADwTAAACAQBYEwAAAgEAgBMAAIgTAAACAQACAQACAQDYEwAAAgEAAgQAAgEAAgMA
+-AUAMAAAAAAAAAggAAgYAAgQAAgEAAgMAAgUAAgkAAgYAAgQAAgEAAgMAAgUAAggAAgQAAgEAAgMA
+-AgUAAW8MAAAAAAAAAgMAAgQAAgEAAgMAAgUAAgMAAgkAAgYAAgQAAgEAAgMAAhgAAggAAgMAAgQA
+-AgEAAgMAAgUAAgMAAgQAAgEAAgMAAgUAAgMAAgQAAgEAAgMAAgUAAhkAAgMAAgkAAgYAAggAAgQA
+-AgEAAgMAAgUAAgQAAgEAAgMAAhkAAgUAAggAAgYAAgQAAgEAAgMAAhkAAekMAAAAAAAAAgUAAgQA
+-AgEAAgMAAhkAAgUAAgkAAgYAAgQAAgEAAgMAAhkAAgUAAhoAAggAAgQAAgEAAgMAAhkAAgUAAgYA
+-AgMAAgQAAgEAAgMAAhkAAgUAAgEAAAcAAAAAAAAAAAoAAAAAAAAAAA8AAAAAAAAAFAAAAAAaAAAA
+-AAAAAAAdAAAAAAAAAAAiAAAAAAAAAGQAAAAASgAAAAAAAAAAPwAAAAAAAAAAKQAAAAAAAAAAMAAA
+-AAAAAAA=
++AAABVwAAAAAAAAAEAgAAEAIAABwCAAABmAAAAAAAAAABogAAAAAAAAACAQABrQAAAAAAAAABsAAA
++AAAAAAABswAAAAAAAAABuwAAAAAAAAACCQACAAACCAAB1AAAAAAAAAAIAwAAAgEAGAMAAADsAAAA
++AAAAAAIKAGQDAAAA/wAAAAAAAACEAwAArAMAAAAdAQAAAAAAALwDAAAAKQEAAAAAAADUAwAA+AMA
++APwDAAAgBAAAAEYBAAAAAAAAMAQAAAIIAAIIAAIIAAFeAQAAAAAAAJQEAAACCwCkBAAAAgsAzAQA
++ANQEAAACAQDkBAAAAHoBAAAAAAAA+AQAAAIBACwFAAACAQBgBQAAdAUAAAC+AQAAAAAAAIwFAAAB
++xgEAAAAAAACsBQAAsAUAAAIBAAHQAQAAAAAAAAIBAAIDAAIBAAIEAAICAAIBAAIEAAIBAAIFAAIN
++AAIBAAIFAAIGAAIBAAIDAAIBAAIEAAIBAAIFAAIGAAIBAAIDAMAHAAACBwDQBwAAADMCAAAAAAAA
++4AcAAAE5AgAAAAAAAAAIAAACDgAsCAAAAg4AAWMCAAAAAAAAAW0CAAAAAAAAaAgAAAIQAJQIAAAC
++DgACDwABjgIAAAAAAAABugIAAAAAAAAMCQAAAhIAAgAAAeECAAAAAAAAAesCAAAAAAAAAgAAAhAA
++iAkAAAISAAIPAAITAAIOAAIPAAISAAIPAAIUAAIOAAISAAIPAAFoAwAAAAAAAEgKAAACFQB0CgAA
++AhIAAg8AAhEAAbUDAAAAAAAA7AoAAAIWAAIAAAITAAIUAAIAAAIVAGgLAAACFgACDwACEwACEgAC
++DwACFgACDwACFAACEgAAVgQAAAAAAAACFgABhwQAAAAAAAACFwACFwACFwACFwACFwACFwC0DQAA
++AgEAAhcAAgMAAA4AAAILAAIBAAINAAIBAAC0CgAAAAAAAAIBAADVCgAAAAAAAADJCgAAAAAAAAC8
++CgAAAAAAAPAOAAACAQAEDwAAAgMAGA8AAEQPAABgDwAAAgMAeA8AAJQPAADIDwAAAgEAAgMAAgEA
++AgMAAgQAAgEAAgMAAgQAAgEAAgMAAgQAAgUAAgEAAgwAAIELAAAAAAAAAgEAYBEAAGQRAAACAQCQ
++EQAAlBEAAAIBAMARAADEEQAAAgQAAgEAAgMAAgEAAgMAAgQAAgQAAgEAAgMAAfALAAAAAAAAAggA
++AgYAAgQAAgEAAgMAAgUAAgkAAgYAAgQAAgEAAgMAAgUAAggAAgQAAgEAAgMAAgUAAR8MAAAAAAAA
++AgMAAgQAAgEAAgMAAgUAAgMAAgkAAgYAAgQAAgEAAgMAAhgAAggAAgMAAgQAAgEAAgMAAgUAAgMA
++AgQAAgEAAgMAAgUAAgMAAgQAAgEAAgMAAgUAAhkAAgMAAgkAAgYAAggAAgQAAgEAAgMAAgUAAgQA
++AgEAAgMAAhkAAgUAAggAAgYAAgQAAgEAAgMAAhkAAZkMAAAAAAAAAgUAAgQAAgEAAgMAAhkAAgUA
++AgkAAgYAAgQAAgEAAgMAAhkAAgUAAhoAAggAAgQAAgEAAgMAAhkAAgUAAgYAAgMAAgQAAgEAAgMA
++AhkAAgUAAgEAEBoAAAIBAAIBAAIBAAIBAIgaAAACAQCkGgAAAgEAAgEAAgEA9BoAAAIBAAIBADgb
++AAACAQACAQCIGwAAAgEAAgEAuBsAAAIBAAIBAAIBAAgcAAACAQAkHAAAAgEATBwAAFQcAAACAQAC
++AQACAQCkHAAAAgEA9BwAAPgcAAACAwACAQAAlQ0AAAAAAAACGQACAQAB3Q0AAAAAAAACGQACAQAC
++AwACBAAB9w0AAAAAAAACGQACAQACGwACGQACBAACAQACAwACBQACGwACGQACAQAAPQ4AAAAAAAAC
++GQACAQACGwACGQACAQACGwACGQACAQACGwACBAACHAACAQACGwACBACcHwAAoB8AAAIZAAIBAAIb
++AMwfAAACBADcHwAAAgUA7B8AAAIBAAIbAAIZAAIBAAIBAAAGDwAAAAAAAKwgAAACGQACAQD8IAAA
++AhkAAgEAAgEAAAcAAAAAAAAAAAoAAAAAAAAAAA8AAAAAAAAAFAAAAAAaAAAAAAAAAAAdAAAAAAAA
++AAAiAAAAAAAAAGQAAAAASgAAAAAAAAAAPwAAAAAAAAAAKQAAAAAAAAAAMAAAAAAAAAABLQAAAAAA
++AAACAAAABgAAAAAAAAAAFQAAAAAAAAAASQAAAAAAAAA=
+--- actionswf-1.orig/tests/.expected/a.swf.xx32.txt
++++ actionswf-1/tests/.expected/a.swf.xx32.txt
+@@ -1,22 +1,27 @@
+-EAAAACQAAAABGQAAAAIAAAAjAAAAAgAAAgAAAgAAAgAAAUQAAAABSgAAAAFXAAAAtAEAAMABAADM
+-AQAAAZgAAAABogAAAAIBAAGtAAAAAbAAAAABswAAAAG7AAAAAgkAAgAAAggAAdQAAAB4AgAAAgEA
+-hAIAAADsAAAAAgoAxAIAAAD/AAAA4AIAAAgDAAAAHQEAABQDAAAAKQEAACgDAABMAwAAUAMAAHQD
+-AAAARgEAAIADAAACCAACCAACCAABXgEAANQDAAACCwDgAwAAAgsABAQAAAwEAAACAQAYBAAAAHoB
+-AAAoBAAAAgEAUAQAAAIBAHgEAACIBAAAAL4BAACcBAAAAcYBAAC4BAAAvAQAAAIBAAHQAQAAAgEA
++EAAAACQAAAABGQAAAAIAAAAjAAAAAgAAAgAAAgAAAgAAAUQAAAABSgAAAAFXAAAAxAEAANABAADc
++AQAAAZgAAAABogAAAAIBAAGtAAAAAbAAAAABswAAAAG7AAAAAgkAAgAAAggAAdQAAACIAgAAAgEA
++lAIAAADsAAAAAgoA1AIAAAD/AAAA8AIAABgDAAAAHQEAACQDAAAAKQEAADgDAABcAwAAYAMAAIQD
++AAAARgEAAJADAAACCAACCAACCAABXgEAAOQDAAACCwDwAwAAAgsAFAQAABwEAAACAQAoBAAAAHoB
++AAA4BAAAAgEAYAQAAAIBAIgEAACYBAAAAL4BAACsBAAAAcYBAADIBAAAzAQAAAIBAAHQAQAAAgEA
+ AgMAAgEAAgQAAgIAAgEAAgQAAgEAAgUAAg0AAgEAAgUAAgYAAgEAAgMAAgEAAgQAAgEAAgUAAgYA
+-AgEAAgMAOAYAAAIHAEQGAAAAMwIAAFAGAAABOQIAAGQGAAACDgCEBgAAAg4AAWMCAAABbQIAAKgG
+-AAACEADIBgAAAg4AAg8AAY4CAAABugIAABwHAAACEgACAAAB4QIAAAHrAgAAAgAAAhAAcAcAAAIS
+-AAIPAAITAAIOAAIPAAISAAIPAAIUAAIOAAISAAIPAAFoAwAA6AcAAAIVAAgIAAACEgACDwACEQAB
+-tQMAAFwIAAACFgACAAACEwACFAACAAACFQCwCAAAAhYAAg8AAhMAAhIAAg8AAhYAAg8AAhQAAhIA
+-AFYEAAACFgABhwQAAAIXAAIXAAIXAAIXAAIXAAIXAHQKAAACAQACFwACAwCsCgAAAgsAAgEAAg0A
+-AgEAALQKAAACAQAA1QoAAADJCgAAALwKAABgCwAAAgEAcAsAAAIDAIALAACgCwAAvAsAAAIDANAL
+-AADsCwAAFAwAAAIBAAIDAAIBAAIDAAIEAAIBAAIDAAIEAAIBAAIDAAIEAAIFAAIBAAIMAACBCwAA
+-AgEANA0AAAIBAAIBAAIBAAIBAJQNAAACAQCsDQAAAgEAAgEAAgEA8A0AAAIBAAIBACQOAAACAQAC
+-AQBkDgAAAgEAAgEAjA4AAAIBAAIBAAIBANAOAAACAQDoDgAAAgEADA8AABQPAAACAQACAQACAQBY
+-DwAAAgEAAgQAAgEAAgMAAUAMAAACCAACBgACBAACAQACAwACBQACCQACBgACBAACAQACAwACBQAC
+-CAACBAACAQACAwACBQABbwwAAAIDAAIEAAIBAAIDAAIFAAIDAAIJAAIGAAIEAAIBAAIDAAIYAAII
+-AAIDAAIEAAIBAAIDAAIFAAIDAAIEAAIBAAIDAAIFAAIDAAIEAAIBAAIDAAIFAAIZAAIDAAIJAAIG
+-AAIIAAIEAAIBAAIDAAIFAAIEAAIBAAIDAAIZAAIFAAIIAAIGAAIEAAIBAAIDAAIZAAHpDAAAAgUA
+-AgQAAgEAAgMAAhkAAgUAAgkAAgYAAgQAAgEAAgMAAhkAAgUAAhoAAggAAgQAAgEAAgMAAhkAAgUA
+-AgYAAgMAAgQAAgEAAgMAAhkAAgUAAgEAAAcAAAAACgAAAAAPAAAADAAAAAAaAAAAAB0AAAAAIgAA
+-AEQAAAAASgAAAAA/AAAAACkAAAAAMAAAAA==
++AgEAAgMASAYAAAIHAFQGAAAAMwIAAGAGAAABOQIAAHQGAAACDgCUBgAAAg4AAWMCAAABbQIAALgG
++AAACEADYBgAAAg4AAg8AAY4CAAABugIAACwHAAACEgACAAAB4QIAAAHrAgAAAgAAAhAAgAcAAAIS
++AAIPAAITAAIOAAIPAAISAAIPAAIUAAIOAAISAAIPAAFoAwAA+AcAAAIVABgIAAACEgACDwACEQAB
++tQMAAGwIAAACFgACAAACEwACFAACAAACFQDACAAAAhYAAg8AAhMAAhIAAg8AAhYAAg8AAhQAAhIA
++AFYEAAACFgABhwQAAAIXAAIXAAIXAAIXAAIXAAIXAIQKAAACAQACFwACAwC8CgAAAgsAAgEAAg0A
++AgEAALQKAAACAQAA1QoAAADJCgAAALwKAABwCwAAAgEAgAsAAAIDAJALAACwCwAAzAsAAAIDAOAL
++AAD8CwAAJAwAAAIBAAIDAAIBAAIDAAIEAAIBAAIDAAIEAAIBAAIDAAIEAAIFAAIBAAIMAACBCwAA
++AgEAUA0AAFQNAAACAQB8DQAAgA0AAAIBAKgNAACsDQAAAgQAAgEAAgMAAgEAAgMAAgQAAgQAAgEA
++AgMAAfALAAACCAACBgACBAACAQACAwACBQACCQACBgACBAACAQACAwACBQACCAACBAACAQACAwAC
++BQABHwwAAAIDAAIEAAIBAAIDAAIFAAIDAAIJAAIGAAIEAAIBAAIDAAIYAAIIAAIDAAIEAAIBAAID
++AAIFAAIDAAIEAAIBAAIDAAIFAAIDAAIEAAIBAAIDAAIFAAIZAAIDAAIJAAIGAAIIAAIEAAIBAAID
++AAIFAAIEAAIBAAIDAAIZAAIFAAIIAAIGAAIEAAIBAAIDAAIZAAGZDAAAAgUAAgQAAgEAAgMAAhkA
++AgUAAgkAAgYAAgQAAgEAAgMAAhkAAgUAAhoAAggAAgQAAgEAAgMAAhkAAgUAAgYAAgMAAgQAAgEA
++AgMAAhkAAgUAAgEAkBMAAAIBAAIBAAIBAAIBAPATAAACAQAIFAAAAgEAAgEAAgEATBQAAAIBAAIB
++AIAUAAACAQACAQDAFAAAAgEAAgEA6BQAAAIBAAIBAAIBACwVAAACAQBEFQAAAgEAaBUAAHAVAAAC
++AQACAQACAQC0FQAAAgEA6BUAAOwVAAACAwACAQAAlQ0AAAIZAAIBAAHdDQAAAhkAAgEAAgMAAgQA
++AfcNAAACGQACAQACGwACGQACBAACAQACAwACBQACGwACGQACAQAAPQ4AAAIZAAIBAAIbAAIZAAIB
++AAIbAAIZAAIBAAIbAAIEAAIcAAIBAAIbAAIEAOAXAADkFwAAAhkAAgEAAhsABBgAAAIEABAYAAAC
++BQAcGAAAAgEAAhsAAhkAAgEAAgEAAAYPAACsGAAAAhkAAgEA7BgAAAIZAAIBAAIBAAAHAAAAAAoA
++AAAADwAAAAwAAAAAGgAAAAAdAAAAACIAAABEAAAAAEoAAAAAPwAAAAApAAAAADAAAAABLQAAAAIA
++AAAGAAAAABUAAAAASQAAAA==
+--- actionswf-1.orig/tests/.expected/as3/Main.hx
++++ actionswf-1/tests/.expected/as3/Main.hx
+@@ -60,10 +60,8 @@ class Main{
+ 		cast(col,flash.display.DisplayObjectContainer).getChildByName('shape').x=0;
+ 		var esd=stage.getChildByName('shape2');
+ 		cast(esd,flash.display.DisplayObjectContainer).addChild(qwer);
+-
+ 		//attach undefined
+ 		var _undefined=new flash.display.Shape();stage.addChild(_undefined);
+-
+ 		//key
+ 		var k=flash.ui.Keyboard.ENTER;
+ 		k=flash.ui.Keyboard.DELETE;
+@@ -79,6 +77,8 @@ class Main{
+ 		//on call
+ 		stage.dispatchEvent(new flash.events.MouseEvent(flash.events.MouseEvent.ROLL_OUT,false));
+ 
++		//v
++
+ 		//z
+ 		var so_keys=flash.net.SharedObject.getLocal('keys');
+ 
+@@ -137,7 +137,7 @@ graphics.drawRect(x,y,width,height);
+ x(e)
+ stage.y(e)
+ stage.x
+-(,)()(){
++()()(){
+ (,)(){
+ var q=new flash.text.TextField();q.x=_x;q.y=_yself;q.width=_width;q.height=_height;
+ var a=new flash.text.TextField();a.x=1;a.y=16;a.width=120;a.height=48;
+@@ -145,6 +145,7 @@ var label=new flash.text.TextField();lab
+ defaultTextFormat=q;
+ defaultTextFormat=q;
+ q=[q,w,2];
++q=new Array(w,2);
+ q=[q,w,2];
+ var p=new q();
+ var p=new flash.display.Sprite();stage.addChild(p);
+--- actionswf-1.orig/tests/.expected/as3/MyClip.hx
++++ actionswf-1/tests/.expected/as3/MyClip.hx
+@@ -103,6 +103,9 @@ this.parent.removeChild(this);
+ 		stage.addEventListener(flash.events.KeyboardEvent.KEY_DOWN,onKD);
+ 		//T
+ 		label.defaultTextFormat=tf;
++		//u
++		function simpletest(a){}
++		simpletest(1);
+ 	}
+ 	static 
+ 	var c=2;
+--- actionswf-1.orig/tests/a.c
++++ actionswf-1/tests/a.c
+@@ -60,6 +60,11 @@ int main(int argc,char**argv){
+ 	int sprite=swf_sprite_done(presprite);
+ 	swf_exports_add(sprite,"carSymbol");
+ 
++	swf_showframe();
++	a=text("./aoc/c");
++	action(a);
++	free(a);
++
+ 	swf_done();
+ 	exit(erbool_get());
+ }
+--- actionswf-1.orig/tests/a.oc
++++ actionswf-1/tests/a.oc
+@@ -33,7 +33,7 @@ sd f
+ if argc=1
+ 	set f (prexx_flags|flagpre_x_pad|flagpre_write_no)
+ else
+-	set f (xxu_flags|flag_titles|flag_no_metadata_version)
++	set f (xxu_flags|flag_titles|flag_no_metadata_version) #no need to delete .x here, will compare later
+ end
+ importx "printf" printf
+ call printf("%x\n",f)
+@@ -43,7 +43,7 @@ ss buf;set buf text("./aoc/a")
+ sd sz;sd bf=0
+ call actionsf(#bf,#sz,buf,1,"a")
+ call actionsf(#bf,#sz,"var a=%u+%u",1,2)
+-call free(bf)
++call free(bf);call free(buf)
+ 
+ sd presprite;set presprite swf_sprite_new()
+ call action_sprite(presprite,"trace('b'+this.value)")
+@@ -51,6 +51,12 @@ set buf text("./aoc/b")
+ call action_init_sprite(presprite,buf)
+ sd sprite;set sprite swf_sprite_done(presprite)
+ call swf_exports_add(sprite,"carSymbol")
++call free(buf)
++
++call swf_showframe()
++set buf text("./aoc/c")
++call action(buf)
++call free(buf)
+ 
+ call swf_done()
+ 
+--- actionswf-1.orig/tests/a.py
++++ actionswf-1/tests/a.py
+@@ -29,6 +29,9 @@ actionswf.action_init_sprite(presprite,t
+ sprite=actionswf.sprite_done(presprite)
+ actionswf.exports_add(sprite,"carSymbol")
+ 
++actionswf.showframe()
++actionswf.action(text("./aoc/c"))
++
+ actionswf.done()
+ 
+ exit(0)
+--- actionswf-1.orig/tests/aoc/a
++++ actionswf-1/tests/aoc/a
+@@ -120,11 +120,10 @@ a=b().c;
+ a=b.c().d;
+ a=eval("")[0];
+ 
+-//do-while
+-a=1;do{a=a+1;trace(a);}while(a<5);
+-a=1;do a=a+1;while(a<5);trace(a);
+-a=1;do{trace(a);if(a>2){a=a+2;continue;}a=a+1;}while(a<6);
+-a=1;do{if(a>2)break;a=a+1;}while(a<6);trace(a);
++//and or
++if (a == 0) { } else if (a == 1) { } else if (a == 2) { }
++c = a and !b;
++trace(a == "b" and c);
+ 
+ //chained calls
+ a.b(c).dd();
+@@ -145,3 +144,30 @@ a.b(c).x[1].d();
+ a.b(c).x.d(e).y.f(g);
+ a.b(c).x.d().e=1;
+ b=a.b(c).x.d();
++
++//do-while
++a=1;do{a=a+1;trace(a);}while(a<5);
++a=1;do a=a+1;while(a<5);trace(a);
++a=1;do{trace(a);if(a>2){a=a+2;continue;}a=a+1;}while(a<6);
++a=1;do{if(a>2)break;a=a+1;}while(a<6);trace(a);
++
++a.addEventListener("b", function(c) {});//inline function
++
++//instanceof
++x = a instanceof B;
++x = a.b[0] instanceof c.D;
++x = a() instanceof B;
++x = a.b(c).d() instanceof B;
++x = "a" instanceof String;
++x = (a) instanceof B;
++x = (a instanceof B) == false;
++x = a instanceof B and c instanceof D;
++if(a instanceof B || c){}
++x = a instanceof B ? c : d;
++trace(a instanceof B);
++
++//typeof
++x = typeof a;
++if(typeof (a) == "number")
++	x = -typeof a;
++x = !typeof a;
+--- /dev/null
++++ actionswf-1/tests/aoc/c
+@@ -0,0 +1,4 @@
++
++//try catch
++try { invalidProgram.upload(new Array(), new Array()); } catch (error) { invalidUploadCaught = true; }
++//action script 2, not recognized in swfdump
+--- actionswf-1.orig/tests/as3/orig/Main/root.as
++++ actionswf-1/tests/as3/orig/Main/root.as
+@@ -60,10 +60,8 @@ a Main*/
+ 		col['shape']._x=0;
+ 		var esd=this['shape2'];
+ 		//3dqwer esd
+-
+ 		//attach undefined
+ 		attachMovie('flash.display.Shape',undefined,getNextHighestDepth());
+-
+ 		//key
+ 		var k=Key.ENTER;
+ 		k=Key.DELETEKEY;
+@@ -79,6 +77,8 @@ a Main*/
+ 		//on call
+ 		onRollOut();
+ 
++		//v
++		var zz=variable;
+ 		//z
+ 		var so_keys=SharedObject.getLocal('keys');
+ 
+@@ -137,7 +137,7 @@ lineTo(width,y);lineTo(width,height);lin
+ _x()//3 s+e
+ this._y()//3 s_t+e
+ this._x//3
+-(this,,this,,this)(this)(getNextHighestDepth()){//3S+S
++(this,self,this,variable,this)(this)(getNextHighestDepth()){//3S+S
+ (self,,self,,self)(self){//3
+ create('q',n,_x,_ythis,_width,_height);//3 t+ss
+ var a=createTextField('label'+2,1,1,16,120,48);//3t
+@@ -145,6 +145,7 @@ createTextField('label',1,0,16, 120, 48)
+ setNewTextFormat(_q)//3T+s
+ setNewTextFormat(q)//3
+ _q=new Array(q,w,2);//3 u+s
++_q=new Array(q,w,2);//3 u13 14+s
+ q=new Array(q,w,2);//3
+ attachMovie('q','_p',d);//3 v+s
+ create('_p',d);//3 V+s
+--- actionswf-1.orig/tests/as3/orig/MyClip/clip.as
++++ actionswf-1/tests/as3/orig/MyClip/clip.as
+@@ -103,6 +103,9 @@
+ 		onKeyDown=onKD;
+ 		//T
+ 		label.setNewTextFormat(tf);
++		//u
++		function simpletest(a){}
++		simpletest(1,2);
+ 	}
+ 	//3x
+ 	var c=%u;
+--- actionswf-1.orig/tests/as3/osrc/a
++++ actionswf-1/tests/as3/osrc/a
+@@ -1,7 +1,10 @@
+ #!/bin/sh
+ if [ ! -e ./a.oc ]; then
+-	echo edor
++	#id; ls -ld . ..; ls -l .
++	#strace -f -o /tmp/edor.trace edor --save-exit ../a.oc.oac
++	#echo "edor exit=$?"
++	#grep -v ENOENT /tmp/edor.trace | tail -40
++	#ls -l a.oc
+ 	edor --save-exit ../a.oc.oac
+ fi
+-stat -c '%a' a.oc
+ inter=../../ ${RUN__SHELL} ../../a${s} # interext=.oac
+--- actionswf-1.orig/tests/as3/osrc/c
++++ actionswf-1/tests/as3/osrc/c
+@@ -1,3 +1,3 @@
+ #!/bin/sh
+ rm -f a.o a.out a.swf a.swf.format a.oc
+-rm -f Main.oacf MyClip.oacf MyClip2.oacf a.oacd
++rm -f Main.oacf MyClip.oacf MyClip2.oacf a.oacd a.split
+--- actionswf-1.orig/tests/ffdec/a.oc
++++ actionswf-1/tests/ffdec/a.oc
+@@ -14,11 +14,11 @@ if argc=1
+ 	call puts("prexx_flags flagpre_mix flagpre_write_no") # 0x41509
+ 	set f (prexx_flags|flagpre_mix|flagpre_write_no) #xx to test also at ffdec
+ elseif argc=2
+-	call puts("xx_flags flag_compress flag_splitter_n")
+-	set f (xx_flags|flag_compress|flag_splitter_n)
++	call puts("xx_flags flag_compress")
++	set f (xx_flags|flag_compress)               #|flag_splitter_n ffdec_26.4.0_nightly3613 was last observed version where push/pop where not moved at end
+ elseif argc=3
+-	call puts("flag_alt read_done flag_compress flag_splitter_n")
+-	set f (flag_alt|read_done|flag_compress|flag_splitter_n)
++	call puts("flag_alt read_done flag_compress")
++	set f (flag_alt|read_done|flag_compress)     #|flag_splitter_n
+ else
+ 	importx "sscanf" sscanf
+ 	call sscanf(a1,"%x",#f)  #long is only to test
+@@ -42,7 +42,7 @@ call swf_button(150,50,#ButtonData)
+ #call swf_button_last("var a;a=1","Qubmit")
+ 
+ call action("
+-/*function f(){
++function f(){
+ 	while(true){
+ 		if(a){
+ 			if(b)break;
+@@ -50,8 +50,8 @@ call action("
+ 		return 1;
+ 	}
+ 	return 2;
+-}*/
+-function f()
++}
++/*function f()
+ {
+    if(a)
+    {
+@@ -66,7 +66,7 @@ function f()
+       return 2;
+    }
+    return 1;
+-}
++}*/
+ 
+ function c(){
+ }
+@@ -155,6 +155,24 @@ function indents(){
+ 	return p;
+ }
+ 
++if(a!=null)   {   trace(':');   }
++x = foo( new Array(1,2));
++trace('Valid compressed ATF upload succeeded: ' + !validAtfUploadFailed);
++trace(a * -b);
++
++//and or
++a = b == 1 && c == 2;
++a = b == 1 || c == 2;
++a = b && c ? d : e;
++a = b || c && d || e;
++
++//instanceof
++a = b instanceof c;
++a = b.d[0] instanceof e.f;
++a = b() instanceof c;
++a = (b) instanceof c;
++a = b instanceof c && d instanceof e;
++if(a instanceof b){}
+ ")
+ #call actiond("for(a in b){c=1+c;}") will be ""b"" and here straight "b"
+ call action("
+--- actionswf-1.orig/version.h
++++ actionswf-1/version.h
+@@ -1 +1 @@
+-static unsigned char version[]="\0\0\0\0\0\0<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"> <rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"> <dc:description>actionswf 1-187 flashixy.com</dc:description> </rdf:Description> </rdf:RDF>";
++static unsigned char version[]="\0\0\0\0\0\0<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"> <rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"> <dc:description>actionswf 1-188 flashixy.com</dc:description> </rdf:Description> </rdf:RDF>";
+--- actionswf-1.orig/version.oh
++++ actionswf-1/version.oh
+@@ -1 +1 @@
+-char version="\0\0\0\0\0\0<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"> <rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"> <dc:description>actionswf 1-187 flashixy.com</dc:description> </rdf:Description> </rdf:RDF>"
++char version="\0\0\0\0\0\0<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"> <rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"> <dc:description>actionswf 1-188 flashixy.com</dc:description> </rdf:Description> </rdf:RDF>"
+--- actionswf-1.orig/x.html
++++ actionswf-1/x.html
+@@ -59,6 +59,7 @@
+ 	<tr>                                                                                              <td class="green">{1}</td><td>block_else_end</td><td>number_of_elses</td></tr>
+ 	<tr><td>while_marker</td><td class="green">RG<sup-r>c</sup-r></td><td class="green">{1}</td><td>whileblock_end</td></tr>
+ 	<tr><td>do_start</td><td class="green">{1}</td><td>doblock_end</td><td class="green">RG</td></tr>
++	<tr><td>try_start</td><td class="blue">name</td><td class="green">{1}</td><td>try_marker</td><td class="green">{1}</td><td>catch_marker</td></tr>
+ 	<tr><td class="green">FR</td></tr>
+ 	<tr><td>break_flag</td></tr>
+ 	<tr><td>continue_flag</td></tr>
+@@ -121,7 +122,7 @@
+ </table>
+ <br>Table MS: <!-- same -->
+ <table>
+-	<tr><td class="blue" colspan=3>member</td></td></tr>
++	<tr><td class="blue" colspan=3>member</td></tr>
+ 	<tr><td class="blue">no_pointer</td><td>square_bracket_start</td><td class="green">RG</td></tr>
+ </table>
+ <br>Table MC: <!-- same -->
+@@ -141,12 +142,13 @@
+ 	<tr><td>ActionDivide</td></tr>
+ 	<tr><td>ActionModulo</td></tr>
+ 	<tr><td>ActionAdd2</td></tr>
+-	<tr><td>ActionBitAnd</tr></td>
+-	<tr><td>ActionBitOr</tr></td>
+-	<tr><td>ActionBitXor</tr></td>
++	<tr><td>ActionBitAnd</td></tr>
++	<tr><td>ActionBitOr</td></tr>
++	<tr><td>ActionBitXor</td></tr>
+ 	<tr><td>ActionBitLShift</td></tr>
+ 	<tr><td>ActionBitRShift</td></tr>
+ 	<tr><td>ActionBitURShift</td></tr>
++	<tr><td>ActionInstanceOf</td></tr>
+ 	<tr><td>ActionAnd</td></tr>
+ 	<tr><td>ActionOr</td></tr>
+ </table>
+@@ -184,6 +186,7 @@
+ 
+ <br>Table RH: <!-- in action_code_take_main<>action_code_right_number -->
+ <table>
++	<tr><td class="green" colspan=2>F</td></tr>
+ 	<tr><td class="green" colspan=2>RT</td></tr>
+ 	<tr><td>ap_Integer</td><td>number</td></tr>
+ 	<tr><td>ap_Double</td><td>scanf1</td><td>scanf2</td></tr>
